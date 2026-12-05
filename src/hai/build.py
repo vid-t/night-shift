@@ -220,11 +220,13 @@ def main(argv=None) -> None:
     print("5. swing eligibility, answer text, reacting neighbours", flush=True)
     eligibility = swing_eligibility(ex, scales)
     eligible = eligible_loops(eligibility)
-    texts = [answer(r, {t: scales[(r.version, t)] for t in r.tags}, r.loop in eligible) for r in ex.itertuples()]
+    v1 = table_version() == "v1"
+    texts = [answer(r, {t: scales[(r.version, t)] for t in r.tags}, r.loop in eligible, include_flag_onset=v1)
+             for r in ex.itertuples()]
     ex["answer"] = [t for t, _ in texts]
     ex["no_visible_change"] = [hidden for _, hidden in texts]
-    if table_version() != "v1":
-        # v2: no rationale where the rules see nothing; the old text named a start second the series do not show
+    if not v1:
+        # v2 leaves the answer empty where the series show no visible change.
         ex.loc[ex.no_visible_change, "answer"] = ""
     level_only = np.array([r.label == "attack" and answer(r, {t: scales[(r.version, t)] for t in r.tags})[1]
                            for r in ex.itertuples()], bool)  # the rule without the swing test, for the report

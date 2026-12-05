@@ -102,14 +102,19 @@ def _join(parts: list[str]) -> str:
     return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
-def attack_text(tags, roles, values, start: int, end: int, scales: dict, swing_ok: bool = False) -> tuple[str, bool]:
+def attack_text(tags, roles, values, start: int, end: int, scales: dict, swing_ok: bool = False, *,
+                include_flag_onset: bool = True) -> tuple[str, bool]:
     """The text, and True when no series shows a clear step (no visible change).
 
-    A series with no level shift but a swing change is a mover too, when `swing_ok`."""
+    A series with no level shift but a swing change is a mover too, when `swing_ok`.
+    Version 1 includes a sentence stating the flag onset. Version 2 keeps the
+    series observations and the classification suffix."""
     if start < 0:
-        return "The change is already under way when the window opens. Answer: attack", False
+        prefix = "The change is already under way when the window opens. " if include_flag_onset else ""
+        return f"{prefix}Answer: attack", False
+    flag_sentence = f"Change starts near second {start}. " if include_flag_onset else ""
     if start < 10:
-        return f"Change starts near second {start}. Answer: attack", False
+        return f"{flag_sentence}Answer: attack", False
     counts = {r: roles.count(r) for r in set(roles)}
     stop = min(end + 1, len(values[0]))
     movers, flat = [], []
@@ -126,7 +131,7 @@ def attack_text(tags, roles, values, start: int, end: int, scales: dict, swing_o
             movers.append((onset(x, start, base, scales[tag]) or start, name, d))
     movers.sort()
     if not movers:
-        return f"No series shows a clear step. Change starts near second {start}. Answer: attack", True
+        return f"No series shows a clear step. {flag_sentence}Answer: attack", True
     t0, name, d = movers[0]
     s = f"The {name} {d} from second {t0}"
     if flat:
@@ -134,7 +139,7 @@ def attack_text(tags, roles, values, start: int, end: int, scales: dict, swing_o
     s += "."
     for t, name, d in movers[1:]:
         s += f" The {name} {d} {'with it' if t - t0 <= 2 else 'after it'}."
-    return f"{s} Change starts near second {start}. Answer: attack", False
+    return f"{s} {flag_sentence}Answer: attack", False
 
 
 def normal_text(tags, roles, values, scales: dict, swing_ok: bool = False) -> str:
@@ -173,10 +178,11 @@ def normal_text(tags, roles, values, scales: dict, swing_ok: bool = False) -> st
     return " ".join(parts) + " Answer: normal"
 
 
-def answer(row, scales: dict, swing_ok: bool = False) -> tuple[str, bool]:
+def answer(row, scales: dict, swing_ok: bool = False, *, include_flag_onset: bool = True) -> tuple[str, bool]:
     """(answer text, no_visible_change). The second is True only for an attack example whose series show
     no level shift and, when `swing_ok`, no swing change."""
     tags, roles, values = list(row.tags), list(row.roles), [np.asarray(v) for v in row.values]
     if row.label == "attack":
-        return attack_text(tags, roles, values, int(row.attack_start_s), int(row.attack_end_s), scales, swing_ok)
+        return attack_text(tags, roles, values, int(row.attack_start_s), int(row.attack_end_s), scales, swing_ok,
+                           include_flag_onset=include_flag_onset)
     return normal_text(tags, roles, values, scales, swing_ok), False
