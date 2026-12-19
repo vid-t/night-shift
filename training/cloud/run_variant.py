@@ -310,4 +310,6 @@ def main(argv=None) -> None:
 
 
 if __name__ == "__main__":
+    if os.environ.get("HAI_LEGACY_V1") != "1":
+        raise SystemExit("Legacy v1 only. See training/cloud/V2.md or set HAI_LEGACY_V1=1 to reproduce v1.")
     main()

@@ -8,6 +8,8 @@ HAI is licensed under the [Creative Commons Attribution-ShareAlike 4.0 Internati
 
 `REPORT.md` reproduces the attack table, the name map and per-file counts of the HAI files; it is shared under CC BY-SA 4.0 too.
 
+The [TimeNet examples table](https://huggingface.co/datasets/night-shift-data/hai-loop-attacks) derives from the same HAI source and is shared under CC BY-SA 4.0. It records loop windows, column mappings, classifications, flagged intervals and rule-written observations. The revised v2 answers omit the sentence that copied the official flagged onset.
+
 The result files under `runs/` also derive from HAI. `runs/final/vote_A.jsonl` and `runs/final/vote_B.jsonl` hold, for each test window, the reference answer, the voted answer and the number of votes; no series values. The other files under `runs/final/` and `runs/nebius/` hold counts, tables and notes about answers on HAI windows. The archive `answers.tar.gz` attached to the release holds the answer files of every training run (each row: the instruction, the hint lines computed from the window's series, the reference answer and the model's answer; no series values), the baselines and the big-model comparison (its sample prompt files hold the series of a few windows as text). All of these are shared under the same licence, CC BY-SA 4.0. Changes from the source: windows were cut from the HAI data files, hint lines and reference answers were written by code from the series, and the answers are the output of the models.
 
 The saved models attached to the release were fine-tuned on HAI windows from Llama 3.2 1B. Their use falls under Meta's Llama 3.2 Community License, a copy of which is attached to the release. See `MODELS.md`.

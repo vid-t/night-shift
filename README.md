@@ -1,5 +1,7 @@
 # Night Shift
 
+**Corrected v2 retrain.** See the [training and evaluation guide](training/cloud/V2.md). The existing model results describe the original v1 release.
+
 A small time-series language model reads 300 seconds of one control loop of a lab-scale power-plant testbed (HAI). It says whether the loop is under attack, names the second the attack began, and describes what it saw in a sentence. It is OpenTSLM-SP: the small language model Llama 3.2 1B plus a part that turns curves into input it can read. We trained it on all four releases of the HAI dataset for the TimeNet hackathon. We compare it with a classic statistical method and with a huge general model asked directly.
 
 **On the test set, run once, gradient boosting scores 54 of a perfect 82. Three of our models voting score 51, seven score 50. Chance alone could erase that gap. A huge general model asked directly is far behind both. Our model adds what gradient boosting does not give: the attack's start second and a sentence.**
@@ -296,6 +298,7 @@ The verdict is right. The start is 15 seconds late, and the sentence describes t
 
 - **What.** A connector that brings these examples to TimeNet (dataset id `icsdataset/hai-loop-attacks`). It goes to OpenTSLM/TimeNet as a separate pull request: see [our pull requests there](https://github.com/OpenTSLM/TimeNet/pulls?q=is%3Apr+author%3Avid-t).
 - **Run it.** The connector reads version 2 of the examples table: `uv run hai-build --table v2`, then `uv run hai-export --table v2`. Version 2 takes the flagged seconds of 20.07 and 21.03 from the flag of each loop's own process and lists every flagged run. The export audits the table against the raw HAI files and stops on any finding. Version 1, the default, stays as it was.
+- **Answers.** Version 2 keeps the rule-written signal observations and the classification suffix (`Answer: attack` or `Answer: normal`). The rules use flagged windows to compare the series before and during an attack. The official flagged onset is recorded in the interval columns. Answers are empty for examples marked `no_visible_change`.
 - **What comes out.** `data/processed/v2/timenet/examples_table.csv.gz` (24,132 rows). The connector adds 24,132 loop examples as classification tasks and 1,454 localization tasks with 1,770 attack intervals, over 17 recordings. The table is published on Hugging Face, [night-shift-data/hai-loop-attacks](https://huggingface.co/datasets/night-shift-data/hai-loop-attacks), under CC BY-SA 4.0.
 - **More.** `src/hai/export.py`, `src/hai/audit.py`.
 

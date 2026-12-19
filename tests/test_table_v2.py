@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from hai import audit
+from hai.answers import answer
 from hai.config import FROZEN, PROCESSED, out_dir, table_version, tag_map_file, tidy_dir, use_table
 from hai.dataset import WIN, exact_copies, loop_seconds, runs_of
 from hai.export import TABLE_COLUMNS, TABLE_COLUMNS_V2
@@ -32,6 +33,28 @@ def test_v2_writes_to_its_own_folder(v2):
     assert out_dir() == PROCESSED / "v2"
     assert tidy_dir() == PROCESSED / "v2" / "tidy"
     assert tag_map_file() == FROZEN / "tag_map_v2.csv"
+
+
+def test_v2_attack_answer_keeps_the_signal_observation_without_the_flag_onset():
+    row = SimpleNamespace(label="attack", tags=["P1_PIT01"], roles=["measurement"],
+                          values=[np.r_[np.zeros(23), np.ones(17)]], attack_start_s=20, attack_end_s=39)
+    scales = {"P1_PIT01": 1.0}
+    assert answer(row, scales) == (
+        "The measurement rises from second 23. Change starts near second 20. Answer: attack", False)
+    assert answer(row, scales, include_flag_onset=False) == (
+        "The measurement rises from second 23. Answer: attack", False)
+
+
+@pytest.mark.parametrize(("start", "v1_prefix"), [
+    (-1, "The change is already under way when the window opens. "),
+    (7, "Change starts near second 7. "),
+])
+def test_v2_omits_the_flag_onset_even_without_a_signal_comparison(start, v1_prefix):
+    row = SimpleNamespace(label="attack", tags=["P1_PIT01"], roles=["measurement"],
+                          values=[np.zeros(40)], attack_start_s=start, attack_end_s=39)
+    scales = {"P1_PIT01": 1.0}
+    assert answer(row, scales) == (f"{v1_prefix}Answer: attack", False)
+    assert answer(row, scales, include_flag_onset=False) == ("Answer: attack", False)
 
 
 def test_unknown_table_is_refused():

@@ -42,7 +42,7 @@ test "$(git -C "$OPENTSLM_DIR" rev-parse HEAD)" = "$COMMIT" || { echo "OpenTSLM 
 cd "$OPENTSLM_DIR"
 if [ "${SKIP_INSTALL:-0}" != "1" ]; then
   echo "== 2. install (uv sync)"
-  uv sync
+  if [ "${HAI_V2_SETUP:-0}" = "1" ]; then uv sync --frozen; else uv sync; fi
 else
   echo "== 2. install skipped (SKIP_INSTALL=1)"
 fi
@@ -54,6 +54,9 @@ touch src/opentslm/time_series_datasets/hai/__init__.py
 
 echo "== 4. stage6_hai in curriculum_learning.py"
 python3 "$HERE/add_stage.py" curriculum_learning.py
+
+# v2_worker fetches and verifies its own revision-pinned weights.
+if [ "${HAI_V2_SETUP:-0}" = "1" ]; then exit 0; fi
 
 echo "== 5. starting checkpoint $CHECKPOINT_REPO"
 uv run python - "$LLM_ID" "$CHECKPOINT_REPO" "$CHECKPOINT_FILE" "$PREVIOUS_STAGE" <<'EOF'

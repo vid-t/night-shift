@@ -1,5 +1,7 @@
 # Fine-tune OpenTSLM on the HAI loop examples
 
+**Corrected v2 retrain.** See the [training and evaluation guide](cloud/V2.md). The results and instructions below describe the original v1 release.
+
 Seven steps on a Linux machine with one NVIDIA GPU. Run them in order from the repo root unless a step says otherwise.
 
 ## Status and results (21 November 2026, after the one test run)
