@@ -1,6 +1,6 @@
 """Local CPU controls. Prepare folds and validation before renting a card."""
 import argparse
-import hashlib
+import tempfile
 import json
 import sys
 import types
@@ -16,16 +16,12 @@ from hai.baselines import features
 from hai.config import use_table
 from hai.dataset import LOOPS
 from hai.export import record
+from v2_data import file_sha256 as sha
 
 PARQUET = "9ac154875ce72ceae9f6c787a48251b65bc97221785fadb32c98a69a1889bc4d"
 FOLDS = tuple(f"fold{i}" for i in range(7))
 PREPARE = (*FOLDS, "validation")
 TRAINING = Path(__file__).resolve().parents[1]
-
-
-def sha(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def hint_features(train, evaluation):
@@ -34,7 +30,8 @@ def hint_features(train, evaluation):
         pkg = types.ModuleType("opentslm")
         pkg.__path__ = [str(TRAINING.parent / "external/OpenTSLM/src/opentslm")]
         sys.modules["opentslm"] = pkg
-    sys.path.insert(0, str(TRAINING))
+    if str(TRAINING) not in sys.path:
+        sys.path.insert(0, str(TRAINING))
     import HAIAttackQADataset as dataset
 
     rows = [record(r) for r in train.itertuples()]
@@ -44,14 +41,14 @@ def hint_features(train, evaluation):
         slots = {}
         for channel in row["series"]:
             unit = dataset.unit_for(units, row["version"], row["loop"], channel["name"])
-            text = dataset.size_clause(channel["values"], channel["scale"], unit)
-            slots.setdefault(channel["role"], []).append(float(text.split()[4]))
+            size = dataset.displayed_size(channel["values"], channel["scale"], unit)
+            slots.setdefault(channel["role"], []).append(size)
         cols = []
         for role, n in (("target", 2), ("measurement", 1), ("command", 2)):
             xs = slots.get(role, [])
             cols.extend(xs + [np.nan] * (n - len(xs)))
-        law = dataset.law_clause(row, laws)
-        cols.append(np.nan if law is None else (float(law.split()[1]) if law.startswith("for ") else 0.0))
+        law = dataset.law_seconds(row, laws)
+        cols.append(np.nan if law is None else law)
         return cols + [int(row["loop"] == k) for k in sorted(LOOPS)]
 
     return [displayed(row) for row in rows], [displayed(record(r)) for r in evaluation.itertuples()]
@@ -111,6 +108,16 @@ def ids(path):
 
 
 def prepare(source, data, cache, splits=PREPARE):
+    if cache.exists():
+        raise FileExistsError(cache)
+    cache.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=cache.parent) as staging:
+        tmp = Path(staging) / "controls"
+        _compute(source, data, tmp, splits)
+        tmp.rename(cache)
+
+
+def _compute(source, data, cache, splits):
     use_table("v2")
     path = source / "examples.parquet"
     if sha(path) != PARQUET:
@@ -135,17 +142,20 @@ def prepare(source, data, cache, splits=PREPARE):
             raise ValueError(f"control ID mismatch in {split}")
         scores = controls(pool, held)
         np.savez(cache / f"{split}.npz", ids=held.example_id.to_numpy(dtype=str), **scores)
-    checks = {s: sha(cache / f"{s}.npz") for s in splits}
-    checks["package"] = sha(data / "manifest.json")
-    checks["controls"] = sha(Path(__file__))
-    (cache / "checks.json").write_text(json.dumps(checks, sort_keys=True))
+    (cache / "checks.json").write_text(json.dumps(checksums(data, cache, splits), sort_keys=True))
+
+
+def checksums(data, cache, splits):
+    expected = {s: sha(cache / f"{s}.npz") for s in splits}
+    expected.update(package=sha(data / "manifest.json"), controls=sha(Path(__file__)),
+                    renderer=sha(TRAINING / "HAIAttackQADataset.py"),
+                    features=sha(TRAINING.parent / "src/hai/baselines.py"))
+    return expected
 
 
 def verify(data, cache, splits=PREPARE):
     checks = json.loads((cache / "checks.json").read_text())
-    expected = {s: sha(cache / f"{s}.npz") for s in splits}
-    expected.update(package=sha(data / "manifest.json"), controls=sha(Path(__file__)))
-    if checks != expected:
+    if checks != checksums(data, cache, splits):
         raise ValueError("stale CPU controls")
     return checks
 
@@ -160,9 +170,16 @@ def emit(cache, results, tier, splits=PREPARE):
                 if name == "ids":
                     continue
                 values = scores[name][:count].astype(np.float64).mean(axis=0)
-                with (dest / f"{name}.jsonl").open("x") as out:
-                    for example, value in zip(scores["ids"], values, strict=True):
-                        print(json.dumps(dict(example_id=example, margin=value), allow_nan=False), file=out)
+                path = dest / f"{name}.jsonl"
+                text = "".join(json.dumps(dict(example_id=i, margin=v), allow_nan=False) + "\n"
+                               for i, v in zip(scores["ids"], values, strict=True))
+                if path.exists():
+                    if path.read_text() != text:
+                        raise ValueError(f"control output differs from frozen predictions: {path}")
+                    continue
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(text)
+                tmp.replace(path)
 
 
 if __name__ == "__main__":

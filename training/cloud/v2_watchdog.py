@@ -33,18 +33,36 @@ def verify_target(instance_id, address):
         raise ValueError("expected a running VM with the specified public IP")
 
 
-def stop(instance_id, folder):
+def record_stop(instance_id, folder):
+    (folder / "stopped.json").write_text(json.dumps({
+        "instance": instance_id, "state": "STOPPED", "at": time.time(),
+    }))
+
+
+def confirm(folder):
+    """Read-only recovery after an interrupted stop confirmation."""
+    instance_id = json.loads((folder / "budget.json").read_text())["instance"]
+    if instance(instance_id)["status"]["state"] != "STOPPED":
+        raise RuntimeError(f"STOP NOT CONFIRMED for {instance_id}. Check Nebius immediately.")
+    if not (folder / "stopped.json").exists():
+        record_stop(instance_id, folder)
+
+
+def stop(instance_id, folder, deadline):
     """Retry transient API errors and require an external STOPPED observation."""
     state = "unknown"
-    for attempt in range(30):
+    # Use the full shutdown reserve if the control plane is slow. After an early
+    # stop request keep trying for an hour, without waiting until the scheduled end.
+    now = time.time()
+    until = max(now + 60, min(now, deadline) + 3600)
+    attempt = 0
+    while time.time() < until:
         try:
             state = instance(instance_id)["status"]["state"]
         except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
             state = "unreachable"
         if state == "STOPPED":
-            (folder / "stopped.json").write_text(json.dumps({
-                "instance": instance_id, "state": state, "at": time.time(),
-            }))
+            record_stop(instance_id, folder)
             return
         if state != "STOPPING" and attempt % 3 == 0:
             try:
@@ -53,7 +71,8 @@ def stop(instance_id, folder):
             except (OSError, subprocess.SubprocessError) as exc:
                 print(f"Stop error {exc}", file=sys.stderr, flush=True)
         if attempt or state == "STOPPING":
-            time.sleep(10)
+            time.sleep(min(10, max(0, until - time.time())))
+        attempt += 1
     raise RuntimeError(f"STOP UNCONFIRMED for {instance_id}, last state {state}. Check Nebius immediately.")
 
 
@@ -64,7 +83,7 @@ def watch(instance_id, address, folder, deadline, read_fd):
     while time.time() < deadline:
         if select.select([read_fd], [], [], min(5, max(0, deadline - time.time())))[0]:
             break
-    stop(instance_id, folder)
+    stop(instance_id, folder, deadline)
 
 
 @contextlib.contextmanager
@@ -82,7 +101,7 @@ def protected(instance_id, address, folder, deadline):
                 )
         finally:
             os.close(read_fd)
-        for _ in range(350):
+        for _ in range(600):
             if child.poll() is not None or time.time() >= deadline:
                 break
             if (folder / "armed").exists():
@@ -96,7 +115,7 @@ def protected(instance_id, address, folder, deadline):
         if child is not None:
             child.wait()
         if not (folder / "stopped.json").exists():
-            stop(instance_id, folder)
+            stop(instance_id, folder, deadline)
 
 
 if __name__ == "__main__":

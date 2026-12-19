@@ -16,7 +16,7 @@ controls = [
     "numba==0.68.1",
 ]
 dev = ["pytest>=8"]
-# only for tests/test_training.py::test_dataset_*; training itself runs in OpenTSLM's own environment
+# Dataset tests and v2 hint features. Model training runs in OpenTSLM’s environment.
 training = ["torch>=2.2", "tqdm>=4.62"]
 
 [project.scripts]

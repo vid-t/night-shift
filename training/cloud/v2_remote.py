@@ -1,5 +1,4 @@
 """Transport for one dedicated, already running H200. Only named artifacts cross SSH."""
-import hashlib
 import json
 import os
 import secrets
@@ -8,16 +7,13 @@ import subprocess
 import time
 from pathlib import Path
 
+from v2_data import file_sha256 as sha
+
 ROOT = Path(__file__).resolve().parents[2]
 CLOUD = ROOT / "training/cloud"
 WORKER = ["external/OpenTSLM/.venv/bin/python", "training/cloud/v2_worker.py"]
 ENV = ('export PATH="$HOME/.local/bin:$PATH" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 '
        'CUDA_MPS_PIPE_DIRECTORY="$PWD/mps/pipe" CUDA_MPS_LOG_DIRECTORY="$PWD/mps/log"; ')
-
-
-def sha(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def payload():
@@ -36,7 +32,7 @@ class Remote:
         self.results, self.deadline, self.watcher = results, deadline, watcher
         (results / "remote-dir").write_text(self.root)
 
-    def call(self, command, *, src=None, dest=None, initial=False):
+    def call(self, command, *, src=None, dest=None, initial=False, binary=False):
         left = self.deadline - time.time()
         if left <= 0 or self.watcher.poll() is not None:
             raise RuntimeError("stop deadline or inactive watchdog")
@@ -46,7 +42,7 @@ class Remote:
         proc = subprocess.run([*self.ssh, prefix + command], check=True, timeout=left,
                               stdin=src if src is not None else subprocess.DEVNULL,
                               stdout=dest if dest is not None else subprocess.PIPE,
-                              stderr=subprocess.STDOUT if dest is not None else None)
+                              stderr=subprocess.STDOUT if dest is not None and not binary else None)
         return proc.stdout
 
     def put(self, path, dest, digest):
@@ -54,12 +50,15 @@ class Remote:
             self.call(f"mkdir -p {os.path.dirname(dest)}; cat > {dest}; "
                       f"echo '{digest}  {dest}' | sha256sum --check --status", src=src)
 
+    def checksum(self, name):
+        return self.call("sha256sum " + name).decode().split()[0]
+
     def get(self, name, dest, digest=None):
         dest.parent.mkdir(exist_ok=True, parents=True)
-        expected = digest or self.call("sha256sum " + name).decode().split()[0]
+        expected = digest or self.checksum(name)
         tmp = dest.with_suffix(dest.suffix + ".partial")
         with tmp.open("xb") as out:
-            self.call("cat " + name, dest=out)
+            self.call("cat " + name, dest=out, binary=True)
         if sha(tmp) != expected:
             raise ValueError(f"download mismatch {name}")
         tmp.rename(dest)
@@ -111,10 +110,15 @@ class Remote:
             if split == "final":
                 self.get(f"jobs/{name}/monitor_scores.jsonl", folder / "monitor_scores.jsonl")
         else:
-            remote_sha = self.call(f"sha256sum jobs/{name}/model.pt").decode().split()[0]
+            remote_sha = self.checksum(f"jobs/{name}/model.pt")
             if remote_sha != meta["model_sha256"]:
                 raise ValueError("remote checkpoint changed")
         return dict(meta, wall=fit_seconds, transfer=time.monotonic() - before)
+
+    def discard_pilots(self, width):
+        # The unique private campaign folder contains only these just-created pilot files.
+        paths = [f"jobs/pilot-main-0-{width}-{i}/model.pt" for i in range(width)]
+        self.call(shlex.join(["rm", "--", *paths]))
 
     def score(self, split, view, seed, slot=""):
         fit = "final" if split in ("validation", "test") else split
@@ -125,7 +129,7 @@ class Remote:
         args = [*WORKER, "score", "--data", f"data/fit/{fit}", "--work", f"jobs/{model}",
                 "--inputs", f"data/inputs/{split}.jsonl", "--output", remote]
         expected = json.loads((self.results / "fits" / model / "fit.json").read_text())["model_sha256"]
-        if self.call(f"sha256sum jobs/{model}/model.pt").decode().split()[0] != expected:
+        if self.checksum(f"jobs/{model}/model.pt") != expected:
             raise ValueError(f"changed model {model}")
         before = time.monotonic()
         with (self.results / "fits" / model / f"{split}.log").open("xb") as log:

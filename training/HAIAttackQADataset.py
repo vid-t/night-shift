@@ -264,14 +264,20 @@ def wrong_way_seconds(t, m, u, scale_u: float, law) -> int:
     return int(np.sum((np.abs(du) > thr) & (np.abs(duh) > thr) & (np.sign(du) != np.sign(duh))))
 
 
-def law_clause(row: dict, laws: dict) -> Optional[str]:
-    """The law clause of the first command's text, or None if the row is not eligible or its loop has no law."""
+def law_seconds(row: dict, laws: dict) -> Optional[int]:
+    """The number in the first command's law hint, or None for ineligible rows."""
     found = _law_series(row)
     law = law_for(laws, row["version"], row["loop"]) if found is not None else None
     if law is None:
         return None
     t, m, u = found
-    n = wrong_way_seconds(t["values"], m["values"], u["values"], u.get("scale"), law)
+    return wrong_way_seconds(t["values"], m["values"], u["values"], u.get("scale"), law)
+
+
+def law_clause(row: dict, laws: dict) -> Optional[str]:
+    n = law_seconds(row, laws)
+    if n is None:
+        return None
     if n == 0:
         return "it moves the way the controller would"
     return f"for {n} second{'' if n == 1 else 's'} it moves the opposite way to what the controller would do"
@@ -368,9 +374,13 @@ def relative_size(values, normal_range: float, unit: float) -> float:
     return largest_change(values, normal_range) / float(unit)
 
 
+def displayed_size(values, normal_range: float, unit: float) -> float:
+    return float(f"{min(relative_size(values, normal_range, unit), SIZE_CAP):.1f}")
+
+
 def size_clause(values, normal_range: float, unit: float) -> str:
     """The size clause of the text: `relative_size` in `unit`s, at most SIZE_CAP, one decimal."""
-    size = min(relative_size(values, normal_range, unit), SIZE_CAP)
+    size = displayed_size(values, normal_range, unit)
     return f"its largest change is {size:.1f} times its usual quiet change"
 
 
@@ -793,7 +803,7 @@ class HAIAttackQADataset(QADataset):
         return pre_prompt_text(row, SHOWN.get(series_view(), ""), answer_order())
 
     def _get_post_prompt(self, row) -> str:
-        return "Answer:"
+        return POST_PROMPT
 
     def _get_text_time_series_prompt_list(self, row) -> List[TextTimeSeriesPrompt]:
         prompts = []
