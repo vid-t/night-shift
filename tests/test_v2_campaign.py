@@ -322,7 +322,7 @@ def test_remote_accepts_only_the_requested_gpu_fit_and_verified_files(tmp_path, 
     meta = dict(seed=1, view="main", epochs=4, pilot=False, device="cuda", steps=15400,
                 data=dict(train_rows=3850), model_sha256=digest)
     files = {"model.pt": model.read_bytes(), "fit.json": json.dumps(meta).encode(),
-             "monitor_scores.jsonl": b"monitor", "validation.jsonl": b"predictions"}
+             "monitor_scores.jsonl": b"monitor", "validation.jsonl": b"predictions", "health.jsonl": b"readings"}
     commands = []
 
     def execute(command, dest=None, **kwargs):
@@ -340,6 +340,7 @@ def test_remote_accepts_only_the_requested_gpu_fit_and_verified_files(tmp_path, 
     assert len(commands) == 2
     assert all("--device cuda" in cmd and "--data data/fit/final" in cmd for cmd in commands)
     assert "--inputs data/inputs/validation.jsonl" in commands[-1]
+    assert (tmp_path / "fits/final-main-1/health.jsonl").read_bytes() == b"readings"
     assert (tmp_path / "fits/final-main-1/model.pt").read_bytes() == b"adapter"
     assert (tmp_path / "scores/validation/main-1.jsonl").read_bytes() == b"predictions"
     files["model.pt"] = b"other"

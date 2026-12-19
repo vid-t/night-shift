@@ -3,22 +3,34 @@
 Run from the repo root in OpenTSLM's environment:
 
     external/OpenTSLM/.venv/bin/python training/cloud/v2_worker.py fit \
-        --data DIR --work DIR --seed 0 --view main [--pilot]
+        --data DIR --work DIR --seed 0 --view main [--pilot] [--resume] [--stop-after N]
     external/OpenTSLM/.venv/bin/python training/cloud/v2_worker.py score \
         --data DIR --work DIR --inputs FILE --output FILE
 
 fit     DIR holds train.jsonl (the fit rows) and validation.jsonl (train-split monitor rows: the monitor loss after
         each epoch and the internal test after the fit). WORK must not exist; the worker creates it.
         Starts from the pinned 1B sleep checkpoint (encoder, projector and LoRA, all checked), a fresh AdamW
-        (encoder 2e-4, projector and LoRA 1e-4, weight decay 1e-2), batch 1, gradient clip 1.0, 3% linear warmup and
-        linear decay over exactly four epochs. Every epoch is saved; epoch four is WORK/model.pt and the only one
-        that counts. The answer is `attack` or `normal` from the structured label. Stops on a loss, gradient,
-        encoder response or margin that is not finite, a dead encoder (response under 0.01 at the start, after each
-        epoch and after reload), wrong weights or wrong answer tokens. After training it reloads model.pt into a
-        fresh model and checks it gives the same tensors and margins.
+        (encoder 2e-5, projector and LoRA 1e-4, weight decay 1e-2), batch 1, gradient clip 1.0, 3% linear warmup and
+        linear decay over exactly four epochs, with deterministic torch algorithms (CUBLAS_WORKSPACE_CONFIG=:4096:8).
+        Every epoch is saved; epoch four is WORK/model.pt and the only one that counts. The answer is `attack` or
+        `normal` from the structured label. Stops on a loss, gradient, encoder response, health value or margin that
+        is not finite, a dead encoder (synthetic response under 0.01 at the start, after each epoch and after reload),
+        wrong weights or wrong answer tokens, and on two consecutive severe health probes (v2_worker_health.py: a
+        fixed panel of the fold's real curves at the start, every 250 updates and at each epoch end, logged to
+        WORK/health.jsonl). Each healthy probe replaces WORK/recovery.pt (v2_worker_recovery.py); a warning or
+        severe probe leaves the last healthy one. After training it saves model.pt.pending, reloads it into a fresh
+        model and checks the same tensors and margins, and only then renames it model.pt and writes fit.json.
+        A health failure writes WORK/failed.json and disqualifies the attempt. Only fit.json marks completion.
+        --resume: continue WORK from recovery.pt (same --data, --seed, --view and --pilot; refused for another fit,
+        a finished one or one with failed.json). A paused fit's margins and tensors are checked against paused.json,
+        which is then renamed paused_<step>.json.
+        --stop-after N: after update N (before the last), run a probe; if healthy, write recovery.pt and
+        WORK/paused.json (step, tensor digests, margins of the first 8 monitor rows) and exit 0. The schedule stays
+        the full one; --resume continues it. A probe that is not healthy refuses the pause (exit 2, no failed.json).
         --pilot: a disposable one-epoch rehearsal on 48 training rows (both labels, the longest prompts among them)
         and 16 monitor rows, for plumbing, memory and speed. Its weights are not for any comparison.
-        Writes WORK/model.pt, WORK/fit.json, WORK/epochs/epoch_<k>.pt, WORK/monitor_scores.jsonl.
+        Writes WORK/model.pt, WORK/fit.json, WORK/epochs/epoch_<k>.pt, WORK/monitor_scores.jsonl, WORK/health.jsonl,
+        WORK/recovery.pt.
         fit.json holds model_sha256, seed, view, epochs, pilot, step_seconds (wall seconds per training step),
         peak_gb (peak GPU memory in GiB, 0.0 on CPU) and the provenance of every input.
 
@@ -35,6 +47,7 @@ Views: main (zsize curves, size and law hints) and curve (the same curves, no de
 training/HAIAttackQADataset.py, `render_v2`.
 """
 import argparse
+from contextlib import contextmanager
 import gc
 import hashlib
 import importlib.util
@@ -49,6 +62,9 @@ from pathlib import Path
 
 import numpy as np
 
+CUBLAS_CONFIG = ":4096:8"
+os.environ["CUBLAS_WORKSPACE_CONFIG"] = CUBLAS_CONFIG     # before torch starts CUDA; needed for deterministic cuBLAS
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TRAINING = ROOT / "training"
@@ -60,6 +76,8 @@ for _p in (str(HERE), str(OPENTSLM_SRC)):
 import torch  # noqa: E402
 
 import v2_model as vm  # noqa: E402
+import v2_worker_health as vh  # noqa: E402
+import v2_worker_recovery as vr  # noqa: E402
 
 
 def _dataset_module():
@@ -75,7 +93,7 @@ EPOCHS = 4
 PILOT_EPOCHS = 1
 PILOT_TRAIN = (16, 32)     # attack, normal rows of the pilot
 PILOT_MONITOR = (4, 12)
-LR_ENCODER = 2e-4
+LR_ENCODER = 2e-5        # 2e-4 collapsed the encoder in the 19 Dec diagnostic
 LR_PROJECTOR = 1e-4
 LR_LORA = 1e-4
 WEIGHT_DECAY = 1e-2
@@ -83,6 +101,7 @@ WARMUP_FRAC = 0.03
 GRAD_CLIP = 1.0
 RELOAD_CHECK_ROWS = 8
 RELOAD_ATOL = 1e-2
+PAUSE_ATOL = 1e-3          # margins of the pause rows, recomputed after a resume
 SCORE_KEYS = set(ds.V2_INPUT_KEYS) | {"donor_ids"}
 DONORS = 3
 FIT_FORMAT = "night-shift-v2-fit"
@@ -93,7 +112,11 @@ class WorkerError(RuntimeError):
 
 
 class NonFiniteError(WorkerError):
-    """A loss, gradient or margin that is not finite."""
+    """A loss, gradient, margin or health value that is not finite."""
+
+
+class PauseRefused(WorkerError):
+    """--stop-after reached a probe that is not healthy: no pause, recovery.pt keeps the last healthy step."""
 
 
 def log(*parts) -> None:
@@ -164,6 +187,11 @@ def train_sample(row: dict, view: str, norms, eos: str) -> dict:
     return sample
 
 
+def optimizer_record() -> dict:
+    return {"name": "AdamW", "lr_encoder": LR_ENCODER, "lr_projector": LR_PROJECTOR, "lr_lora": LR_LORA,
+            "weight_decay": WEIGHT_DECAY, "warmup_frac": WARMUP_FRAC, "schedule": "linear", "grad_clip": GRAD_CLIP}
+
+
 def make_optimizer(model):
     """AdamW in three groups (encoder, projector, LoRA) covering exactly the trainable weights, as OpenTSLM's stage."""
     groups = [list(model.encoder.parameters()), list(model.projector.projector.parameters()),
@@ -225,7 +253,8 @@ def load_fitted(backend, path, expect: dict, digests: dict | None):
 
 
 def code_hashes() -> dict:
-    files = [HERE / "v2_worker.py", HERE / "v2_model.py", TRAINING / "HAIAttackQADataset.py", TRAINING / "launch.py"]
+    files = [HERE / "v2_worker.py", HERE / "v2_model.py", HERE / "v2_worker_health.py", HERE / "v2_worker_recovery.py",
+             TRAINING / "HAIAttackQADataset.py", TRAINING / "launch.py"]
     return {f.name: vm.sha256_file(f) for f in files}
 
 
@@ -260,17 +289,44 @@ def write_jsonl(path, records) -> None:
 
 # ------------------------------------------------------------------------------------------------------------- fit
 
+def _pause_margins(model, samples, rows, batch_size) -> list[dict]:
+    scored = checked_margins(model, samples[:vr.PAUSE_ROWS], batch_size, "the pause rows")
+    return [{"example_id": r["example_id"], "margin": m, "greedy": g} for r, (m, g) in zip(rows, scored)]
+
+
+@contextmanager
+def deterministic_training():
+    previous = torch.get_deterministic_debug_mode()
+    torch.use_deterministic_algorithms(True)
+    try:
+        yield
+    finally:
+        torch.set_deterministic_debug_mode(previous)
+
+
+@deterministic_training()
 def fit(data, work, seed: int, view: str, pilot: bool = False, device: str | None = None, backend=None,
-        batch_size: int = 8) -> dict:
-    """Train one detector into WORK; return the contents of WORK/fit.json."""
+        batch_size: int = 8, resume: bool = False, stop_after: int | None = None) -> dict:
+    """Train one detector into WORK; return the contents of WORK/fit.json (or of WORK/paused.json after a pause)."""
     t_start = time.time()
     data, work = Path(data), Path(work)
     if view not in ds.V2_VIEWS:
         raise WorkerError(f"--view must be one of {ds.V2_VIEWS}, got {view!r}")
     if seed < 0:
         raise WorkerError("--seed must be at least 0")
-    if work.exists():
-        raise WorkerError(f"{work} exists: give a fresh path for every fit")
+    if stop_after is not None and stop_after < 1:
+        raise WorkerError("--stop-after must be at least 1")
+    if resume:
+        if not work.is_dir():
+            raise WorkerError(f"--resume: {work} does not exist")
+        if (work / "fit.json").exists():
+            raise WorkerError(f"--resume: {work} is a completed fit")
+        if (work / vr.FAILED).exists():
+            raise WorkerError(f"--resume: {work} failed ({vr.FAILED}); it is kept for inspection, not resumed")
+        if not (work / vr.RECOVERY).is_file():
+            raise WorkerError(f"--resume: {work} has no {vr.RECOVERY}")
+    elif work.exists():
+        raise WorkerError(f"{work} exists: give a fresh path for every fit, or --resume an interrupted one")
     train_path, monitor_path = data / "train.jsonl", data / "validation.jsonl"
     train_all, monitor_all = read_jsonl(train_path), read_jsonl(monitor_path)
     check_fit_rows(train_all, "train.jsonl")
@@ -278,17 +334,21 @@ def fit(data, work, seed: int, view: str, pilot: bool = False, device: str | Non
     if {r["label"] for r in train_all} != set(ds.LABELS):
         raise WorkerError("train.jsonl must hold both labels")
     overlap = len({r["example_id"] for r in train_all} & {r["example_id"] for r in monitor_all})
-    work.mkdir(parents=True)
-    (work / "epochs").mkdir()
     device = resolve_device(device)
+    if device == "cuda" and os.environ.get("CUBLAS_WORKSPACE_CONFIG") != CUBLAS_CONFIG:
+        raise WorkerError(f"CUBLAS_WORKSPACE_CONFIG must be {CUBLAS_CONFIG} before CUDA starts")
 
     norms = ds.fit_v2_normalizers(train_all)
     norms_sha = ds.normalizer_digest(norms)
     train_rows = pilot_subset(train_all, seed, *PILOT_TRAIN) if pilot else train_all
     monitor_rows = pilot_subset(monitor_all, seed, *PILOT_MONITOR) if pilot else monitor_all
     epochs = PILOT_EPOCHS if pilot else EPOCHS
-    log(f"fit view={view} seed={seed} pilot={pilot} epochs={epochs} device={device}: "
-        f"{len(train_rows)} training rows, {len(monitor_rows)} monitor rows")
+    steps_per_epoch = len(train_rows)
+    total = epochs * steps_per_epoch
+    if stop_after is not None and stop_after >= total:
+        raise WorkerError(f"--stop-after {stop_after}: the fit has {total} steps; pause before the last")
+    log(f"fit view={view} seed={seed} pilot={pilot} epochs={epochs} device={device} resume={resume} "
+        f"stop_after={stop_after}: {len(train_rows)} training rows, {len(monitor_rows)} monitor rows")
 
     backend = backend or vm.PinnedBackend(device)
     provenance = backend.provenance()
@@ -303,83 +363,200 @@ def fit(data, work, seed: int, view: str, pilot: bool = False, device: str | Non
     start_digests = vm.component_digests(model)
     start_response = vm.check_encoder(model, "at the start")
     log(f"start weights loaded {start_counts}; encoder response {start_response:.4f}")
+    weight = next(model.encoder.parameters())
+    try:
+        panel = vh.panel(train_rows, ds.scale, weight.device, weight.dtype)
+    except ValueError as e:
+        raise WorkerError(str(e)) from e
+    panel_sha = vh.panel_digest(panel)
 
     optimizer = make_optimizer(model)
     from transformers import get_linear_schedule_with_warmup
 
-    steps_per_epoch = len(train_samples)
-    total = epochs * steps_per_epoch
     warmup = int(WARMUP_FRAC * total)
     scheduler = get_linear_schedule_with_warmup(optimizer, num_warmup_steps=warmup, num_training_steps=total)
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
 
-    step, train_seconds, history = 0, 0.0, []
-    meta_common = {"seed": seed, "view": view, "pilot": bool(pilot), "epochs": epochs, "total_steps": total}
-    for epoch in range(1, epochs + 1):
-        model.train()
-        order = np.random.default_rng([seed, epoch]).permutation(steps_per_epoch)
-        running = 0.0
-        for i in order:
-            t = time.perf_counter()
-            optimizer.zero_grad(set_to_none=True)
-            loss = model.compute_loss(vm.collate([train_samples[int(i)]]))
-            if not torch.isfinite(loss.detach()).all():
-                raise NonFiniteError(f"loss {float(loss.detach())!r} at step {step + 1} ({train_rows[int(i)]['example_id']})")
-            loss.backward()
-            norm = torch.nn.utils.clip_grad_norm_(model.parameters(), GRAD_CLIP)
-            if not torch.isfinite(norm).all():
-                raise NonFiniteError(f"gradient norm {float(norm)!r} at step {step + 1}")
-            optimizer.step()
-            scheduler.step()
-            if torch.cuda.is_available():
-                torch.cuda.synchronize()
-            train_seconds += time.perf_counter() - t
-            step += 1
-            running += float(loss.detach())
-        m_loss = monitor_loss(model, monitor_samples)
-        response = vm.check_encoder(model, f"after epoch {epoch}")
-        path = work / "model.pt" if epoch == epochs else work / "epochs" / f"epoch_{epoch}.pt"
-        sha = vm.save_checkpoint(model, path, {**meta_common, "epoch": epoch, "step": step})
-        history.append({"epoch": epoch, "step": step, "train_loss": running / steps_per_epoch,
-                        "monitor_loss": m_loss, "encoder_response": response,
-                        "checkpoint": str(path.relative_to(work)), "sha256": sha,
-                        "lr_end": [g["lr"] for g in optimizer.param_groups]})
-        log(f"epoch {epoch}/{epochs}: train loss {running / steps_per_epoch:.4f}, monitor loss {m_loss:.4f}, "
-            f"encoder response {response:.4f}, saved {path.name}")
-    if step != total or scheduler.last_epoch != total:
-        raise WorkerError(f"schedule incomplete: {step} steps, scheduler at {scheduler.last_epoch}, planned {total}")
-    final_digests = vm.component_digests(model)
-    before = checked_margins(model, monitor_samples[:RELOAD_CHECK_ROWS], batch_size, "the trained model")
-    peak = vm.peak_gb()
-    model_sha = history[-1]["sha256"]
-    del model, optimizer, scheduler
-    gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
+    identity = dict(
+        seed=seed, view=view, pilot=bool(pilot), epochs=epochs, total_steps=total, steps_per_epoch=steps_per_epoch,
+        train_sha256=vm.sha256_file(train_path), validation_sha256=vm.sha256_file(monitor_path),
+        trained_ids_sha256=ids_sha256(train_rows), monitor_ids_sha256=ids_sha256(monitor_rows),
+        normalizers_sha256=norms_sha, provenance=provenance, tokens=tokens, code=code_hashes(),
+        start_digests=start_digests, panel_sha256=panel_sha, optimizer=optimizer_record())
+    step, train_seconds, history, running = 0, 0.0, [], 0.0
+    guard, resumes, prior_peak, prior_seconds = vh.Guard(), [], 0.0, 0.0
+    health_path = work / "health.jsonl"
+    if resume:
+        ck = vr.load(work / vr.RECOVERY)
+        wrong = sorted(k for k in identity if ck["identity"].get(k) != identity[k])
+        if wrong:
+            raise WorkerError(f"--resume: {work / vr.RECOVERY} belongs to another fit (differs in {wrong})")
+        vm.load_weights(model, vr.as_weights(ck), backend.expected_counts)
+        if vm.component_digests(model) != ck["digests"]:
+            raise vm.WeightError(f"{vr.RECOVERY}: restored tensors differ from the recorded digests")
+        optimizer.load_state_dict(ck["optimizer"])
+        scheduler.load_state_dict(ck["scheduler"])
+        step = int(ck["step"])
+        if scheduler.last_epoch != step:
+            raise WorkerError(f"{vr.RECOVERY}: scheduler at {scheduler.last_epoch}, step {step}")
+        if stop_after is not None and stop_after <= step:
+            raise WorkerError(f"--stop-after {stop_after}: the fit resumes at step {step}")
+        history, running, train_seconds = ck["history"], float(ck["running"]), float(ck["train_seconds"])
+        guard, resumes = vh.Guard(ck["guard"]), list(ck["resumes"])
+        prior_peak, prior_seconds = float(ck["peak_gb"]), float(ck["seconds"])
+        record = {"step": step, "paused": False}
+        paused_path = work / vr.PAUSED
+        if paused_path.is_file():
+            p = json.loads(paused_path.read_text())
+            if p.get("format") != vr.PAUSED_FORMAT or p["step"] != step:
+                raise WorkerError(f"{paused_path} does not match {vr.RECOVERY} (step {p.get('step')} vs {step})")
+            if p["recovery_sha256"] != vm.sha256_file(work / vr.RECOVERY):
+                raise vm.WeightError(f"{vr.RECOVERY} changed after the pause")
+            if p["digests"] != ck["digests"]:
+                raise vm.WeightError("paused.json digests differ from the recovery tensors")
+            now = _pause_margins(model, monitor_samples, monitor_rows, batch_size)
+            if [x["example_id"] for x in now] != [x["example_id"] for x in p["monitor_margins"]]:
+                raise WorkerError("the pause rows differ from the ones in paused.json")
+            if any(not _finite(b["margin"]) for b in p["monitor_margins"]):
+                raise NonFiniteError("nonfinite saved monitor margin")
+            diff = max(abs(a["margin"] - b["margin"]) for a, b in zip(now, p["monitor_margins"]))
+            if diff > PAUSE_ATOL:
+                raise vm.WeightError(f"margins after resume differ from the pause by {diff:.3g} (allowed {PAUSE_ATOL})")
+            record = {"step": step, "paused": True, "margin_max_abs_diff": diff}
+        # Rewind probe history before replay. Only fit.json marks completed publication.
+        vh.restore_log(health_path, ck["health_bytes"], step)
+        if paused_path.is_file():
+            os.replace(paused_path, work / f"paused_{step}.json")
+        orphan = work / "model.pt"
+        if orphan.exists():
+            os.replace(orphan, work / f"unpublished-{time.time_ns()}.pt")
+        resumes.append(record)
+        vr.set_rng_state(ck["rng"])
+        log(f"resumed at step {step}/{total} from {vr.RECOVERY}: {record}")
+        del ck
+    else:
+        work.mkdir(parents=True)
+        (work / "epochs").mkdir()
 
-    expect = {**meta_common, "epoch": epochs, "step": total}
-    model = load_fitted(backend, work / "model.pt", expect, final_digests)
-    if vm.sha256_file(work / "model.pt") != model_sha:
-        raise vm.WeightError("model.pt changed after it was written")
-    reload_response = vm.check_encoder(model, "after reload")
-    scored = checked_margins(model, monitor_samples, batch_size, "the monitor rows")
-    diff = max(abs(a[0] - b[0]) for a, b in zip(before, scored))
-    if diff > RELOAD_ATOL:
-        raise vm.WeightError(f"reloaded margins differ by {diff:.3g} (allowed {RELOAD_ATOL})")
-    write_jsonl(work / "monitor_scores.jsonl",
-                [{"example_id": r["example_id"], "label": r["label"], "margin": m, "greedy": g}
-                 for r, (m, g) in zip(monitor_rows, scored)])
+    meta_common = {"seed": seed, "view": view, "pilot": bool(pilot), "epochs": epochs, "total_steps": total}
+
+    def save_recovery():
+        vr.save(work / vr.RECOVERY, vm.component_states(model), optimizer, scheduler, {
+            "health_bytes": health_path.stat().st_size,
+            "identity": identity, "step": step, "running": running, "history": history,
+            "train_seconds": train_seconds, "guard": guard.state(), "resumes": resumes,
+            "peak_gb": max(prior_peak, vm.peak_gb()), "seconds": prior_seconds + time.time() - t_start,
+            "digests": vm.component_digests(model)})
+
+    def check_health(reason, epoch):
+        stats = vh.probe(model, panel, vm.encoder_response)
+        try:
+            status = guard.record(health_path, step, epoch, reason, stats)
+        except FloatingPointError as e:
+            raise NonFiniteError(str(e)) from e
+        log(f"health step {step} ({reason}): {status}, pair_median {stats['pair_median']:.4f}, "
+            f"tv10 {stats['tv10']:.3f}, synthetic {stats['synthetic']:.4f}")
+        if status == "healthy":
+            save_recovery()
+        return status, stats
+
+    try:
+        if not resume:
+            check_health("start", 0)
+        for epoch in range(step // steps_per_epoch + 1, epochs + 1):
+            model.train()
+            order = np.random.default_rng([seed, epoch]).permutation(steps_per_epoch)
+            for i in order[step - (epoch - 1) * steps_per_epoch:]:
+                t = time.perf_counter()
+                optimizer.zero_grad(set_to_none=True)
+                loss = model.compute_loss(vm.collate([train_samples[int(i)]]))
+                if not torch.isfinite(loss.detach()).all():
+                    raise NonFiniteError(f"loss {float(loss.detach())!r} at step {step + 1} "
+                                         f"({train_rows[int(i)]['example_id']})")
+                loss.backward()
+                norm = torch.nn.utils.clip_grad_norm_(model.parameters(), GRAD_CLIP)
+                if not torch.isfinite(norm).all():
+                    raise NonFiniteError(f"gradient norm {float(norm)!r} at step {step + 1}")
+                optimizer.step()
+                scheduler.step()
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                train_seconds += time.perf_counter() - t
+                step += 1
+                running += float(loss.detach())
+                if step % steps_per_epoch == 0:
+                    m_loss = monitor_loss(model, monitor_samples)
+                    response = vm.check_encoder(model, f"after epoch {epoch}")
+                    if epoch == epochs:      # saved after the loop, promoted only after the reload check
+                        rel, sha = "model.pt", None
+                    else:
+                        rel = f"epochs/epoch_{epoch}.pt"
+                        sha = vm.save_checkpoint(model, work / rel, {**meta_common, "epoch": epoch, "step": step})
+                    history.append({"epoch": epoch, "step": step, "train_loss": running / steps_per_epoch,
+                                    "monitor_loss": m_loss, "encoder_response": response, "checkpoint": rel,
+                                    "sha256": sha, "lr_end": [g["lr"] for g in optimizer.param_groups]})
+                    log(f"epoch {epoch}/{epochs}: train loss {running / steps_per_epoch:.4f}, "
+                        f"monitor loss {m_loss:.4f}, encoder response {response:.4f}")
+                    running = 0.0
+                reason = vh.probe_due(step, steps_per_epoch, stop_after)
+                if reason:
+                    status, stats = check_health(reason, epoch)
+                if step == stop_after:
+                    if status != "healthy":
+                        raise PauseRefused(f"--stop-after {stop_after}: the probe is {status}, not healthy; "
+                                           f"{vr.RECOVERY} keeps the last healthy step")
+                    paused = {"format": vr.PAUSED_FORMAT, "step": step, "epoch": epoch, "stop_after": stop_after,
+                              "deterministic": torch.are_deterministic_algorithms_enabled(),
+                              "total_steps": total, "seed": seed, "view": view, "pilot": bool(pilot),
+                              "recovery_sha256": vm.sha256_file(work / vr.RECOVERY),
+                              "digests": vm.component_digests(model), "batch_size": batch_size,
+                              "monitor_margins": _pause_margins(model, monitor_samples, monitor_rows, batch_size),
+                              "health": stats}
+                    write_json(work / vr.PAUSED, paused)
+                    log(f"paused at step {step}/{total}: {vr.RECOVERY} and {vr.PAUSED}; continue with --resume")
+                    return paused
+        if step != total or scheduler.last_epoch != total:
+            raise WorkerError(f"schedule incomplete: {step} steps, scheduler at {scheduler.last_epoch}, planned {total}")
+        if guard.last == "severe":
+            raise vh.HealthError("the last health probe is severe: the fit is not promoted")
+
+        pending = work / "model.pt.pending"
+        model_sha = vm.save_checkpoint(model, pending, {**meta_common, "epoch": epochs, "step": step})
+        history[-1]["sha256"] = model_sha
+        final_digests = vm.component_digests(model)
+        before = checked_margins(model, monitor_samples[:RELOAD_CHECK_ROWS], batch_size, "the trained model")
+        peak = max(prior_peak, vm.peak_gb())
+        del model, optimizer, scheduler
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+        expect = {**meta_common, "epoch": epochs, "step": total}
+        model = load_fitted(backend, pending, expect, final_digests)
+        if vm.sha256_file(pending) != model_sha:
+            raise vm.WeightError("model.pt changed after it was written")
+        reload_response = vm.check_encoder(model, "after reload")
+        scored = checked_margins(model, monitor_samples, batch_size, "the monitor rows")
+        diff = max(abs(a[0] - b[0]) for a, b in zip(before, scored))
+        if diff > RELOAD_ATOL:
+            raise vm.WeightError(f"reloaded margins differ by {diff:.3g} (allowed {RELOAD_ATOL})")
+        write_jsonl(work / "monitor_scores.jsonl",
+                    [{"example_id": r["example_id"], "label": r["label"], "margin": m, "greedy": g}
+                     for r, (m, g) in zip(monitor_rows, scored)])
+        os.replace(pending, work / "model.pt")
+    except (WorkerError, vm.WeightError, vh.HealthError) as e:
+        if not isinstance(e, PauseRefused):
+            write_json(work / vr.FAILED, {"step": step, "error": f"{type(e).__name__}: {e}"})
+        raise
 
     result = {
         "format": FIT_FORMAT,
         "model_sha256": model_sha, "seed": seed, "view": view, "epochs": epochs, "pilot": bool(pilot),
         "step_seconds": train_seconds / total, "peak_gb": peak,
         "steps": total, "steps_per_epoch": steps_per_epoch, "warmup_steps": warmup, "batch_size": 1,
-        "optimizer": {"name": "AdamW", "lr_encoder": LR_ENCODER, "lr_projector": LR_PROJECTOR, "lr_lora": LR_LORA,
-                      "weight_decay": WEIGHT_DECAY, "warmup_frac": WARMUP_FRAC, "schedule": "linear",
-                      "grad_clip": GRAD_CLIP},
-        "data": {"train_sha256": vm.sha256_file(train_path), "validation_sha256": vm.sha256_file(monitor_path),
+        "optimizer": optimizer_record(),
+        "data": {"train_sha256": identity["train_sha256"], "validation_sha256": identity["validation_sha256"],
                  "train_ids_sha256": ids_sha256(train_all), "trained_ids_sha256": ids_sha256(train_rows),
                  "train_rows_total": len(train_all), "train_rows": len(train_rows),
                  "train_attack_rows": sum(r["label"] == "attack" for r in train_rows),
@@ -391,8 +568,14 @@ def fit(data, work, seed: int, view: str, pilot: bool = False, device: str | Non
                   "encoder_response": start_response},
         "final": {"digests": final_digests, "encoder_response_reloaded": reload_response,
                   "reload_max_abs_diff": diff, "reload_rows": len(before)},
+        "health": {**guard.state(), "final_status": guard.last, "panel_size": int(panel.shape[0]),
+                   "panel_sha256": panel_sha, "every": vh.PROBE_EVERY,
+                   "severe": {"pair_median_below": vh.SEVERE_PAIR, "tv10_above": vh.SEVERE_TV10,
+                              "consecutive": vh.SEVERE_STREAK, "count": guard.severe},
+                   "warning": {"pair_median_below": vh.WARN_PAIR, "tv10_above": vh.WARN_TV10}},
+        "deterministic": True, "resumes": resumes,
         "history": history, "code": code_hashes(), "versions": versions(), "device": device,
-        "train_seconds": train_seconds, "seconds": time.time() - t_start,
+        "train_seconds": train_seconds, "seconds": prior_seconds + time.time() - t_start,
     }
     write_json(work / "fit.json", result)
     log(f"done: model.pt {model_sha[:12]}, {result['step_seconds']:.3f} s/step, peak {peak:.2f} GiB")
@@ -527,6 +710,10 @@ def parse_args(argv=None) -> argparse.Namespace:
     f.add_argument("--seed", required=True, type=int)
     f.add_argument("--view", required=True, choices=ds.V2_VIEWS)
     f.add_argument("--pilot", action="store_true", help="one-epoch rehearsal on a few training rows")
+    f.add_argument("--resume", action="store_true",
+                   help="continue the interrupted or paused fit in --work from its recovery.pt (same data, seed, view)")
+    f.add_argument("--stop-after", type=int, default=None, metavar="N",
+                   help="pause after update N at a healthy probe: recovery.pt and paused.json, exit 0")
     s = sub.add_parser("score", help="score inputs with a finished fit")
     s.add_argument("--data", required=True, help="the fit's data folder (its train.jsonl)")
     s.add_argument("--work", required=True, help="the finished fit")
@@ -546,10 +733,10 @@ def main(argv=None) -> int:
     try:
         if args.command == "fit":
             fit(args.data, args.work, args.seed, args.view, pilot=args.pilot, device=args.device,
-                batch_size=args.batch_size)
+                batch_size=args.batch_size, resume=args.resume, stop_after=args.stop_after)
         else:
             score(args.data, args.work, args.inputs, args.output, device=args.device, batch_size=args.batch_size)
-    except (WorkerError, vm.WeightError) as e:
+    except (WorkerError, vm.WeightError, vh.HealthError) as e:
         print(f"[v2_worker] stopped: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
         return 2
     return 0

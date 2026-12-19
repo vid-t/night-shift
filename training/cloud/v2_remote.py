@@ -12,7 +12,7 @@ from v2_data import file_sha256 as sha
 ROOT = Path(__file__).resolve().parents[2]
 CLOUD = ROOT / "training/cloud"
 WORKER = ["external/OpenTSLM/.venv/bin/python", "training/cloud/v2_worker.py"]
-ENV = ('export PATH="$HOME/.local/bin:$PATH" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 '
+ENV = ('export PATH="$HOME/.local/bin:$PATH" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 CUBLAS_WORKSPACE_CONFIG=:4096:8 '
        'CUDA_MPS_PIPE_DIRECTORY="$PWD/mps/pipe" CUDA_MPS_LOG_DIRECTORY="$PWD/mps/log"; ')
 
 
@@ -98,6 +98,7 @@ class Remote:
             self.call(shlex.join([*command, "--device", "cuda"]), dest=log)
         fit_seconds = time.monotonic() - before
         self.get(f"jobs/{name}/fit.json", folder / "fit.json")
+        self.get(f"jobs/{name}/health.jsonl", folder / "health.jsonl")
         meta = json.loads((folder / "fit.json").read_text())
         expected = (seed, view, 1 if pilot else 4, pilot)
         if (meta["seed"], meta["view"], meta["epochs"], meta["pilot"]) != expected:
