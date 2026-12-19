@@ -667,7 +667,7 @@ def test_pins_match_the_plan():
     assert vm.PINS["start"]["revision"] == "1bd8744e27c0ccd16b2862a58a2e64f45d78cde1"
     assert (vm.BOS_ID, vm.ATTACK_ID, vm.NORMAL_ID) == (128000, 21208, 8416)
     assert vm.EXPECTED_COUNTS == {"encoder": 76, "projector": 4, "lora": 224}
-    assert (W.EPOCHS, W.WARMUP_FRAC, W.LR_ENCODER, W.LR_PROJECTOR, W.LR_LORA) == (4, 0.03, 2e-4, 1e-4, 1e-4)
+    assert (W.EPOCHS, W.WARMUP_FRAC, W.LR_ENCODER, W.LR_PROJECTOR, W.LR_LORA) == (4, 0.03, 2e-5, 1e-4, 1e-4)
     assert int(W.WARMUP_FRAC * W.EPOCHS * 3850) == 462
 
 
@@ -722,3 +722,183 @@ def test_pinned_backend_checks_hashes_and_loads_bf16_sdpa_lora(tmp_path, monkeyp
         f.write(b"\0")
     with pytest.raises(vm.WeightError):
         vm.PinnedBackend("cpu").base_model()
+
+
+# ------------------------------------------------------------------------- health, recovery, pause and resume
+
+def fit_cli(data, work, *extra, seed=3, view="main"):
+    return W.main(["fit", "--data", str(data), "--work", str(work), "--seed", str(seed), "--view", view,
+                   "--device", "cpu", *extra])
+
+
+@pytest.fixture
+def tiny_backend(monkeypatch, fitted):
+    """Every fit started by the CLI uses the tiny model."""
+    monkeypatch.setattr(vm, "PinnedBackend", lambda device: fitted.backend)
+    return fitted.backend
+
+
+def test_fit_logs_health_keeps_a_healthy_recovery_and_records_it(fitted):
+    r, work = fitted.result, fitted.work
+    lines = [json.loads(x) for x in (work / "health.jsonl").read_text().splitlines()]
+    n = r["steps_per_epoch"]
+    assert [x["step"] for x in lines] == [0, n, 2 * n, 3 * n, 4 * n]
+    assert [x["reason"] for x in lines] == ["start", "epoch", "epoch", "epoch", "epoch"]
+    assert all(np.isfinite(x["pair_median"]) and 0 <= x["tv10"] <= 1 for x in lines)
+    h = r["health"]
+    assert h["probes"] == 5 and h["final_status"] == lines[-1]["status"]
+    assert h["panel_size"] == lines[0]["n"] and h["every"] == 250
+    assert r["optimizer"]["lr_encoder"] == 2e-5 and r["deterministic"] is True and r["resumes"] == []
+    assert {"v2_worker_health.py", "v2_worker_recovery.py", "v2_worker.py", "v2_model.py"} <= set(r["code"])
+    assert not (work / "failed.json").exists() and not (work / "model.pt.pending").exists()
+    rec = W.vr.load(work / "recovery.pt")
+    last_healthy = max(x["step"] for x in lines if x["status"] == "healthy")
+    assert rec["step"] == last_healthy and rec["identity"]["seed"] == 3
+    assert {"python", "numpy", "torch"} <= set(rec["rng"]) and rec["scheduler"]["last_epoch"] == last_healthy
+
+
+def test_pause_and_resume_match_the_uninterrupted_fit(fitted, tmp_path, tiny_backend):
+    work = tmp_path / "work"
+    assert fit_cli(fitted.data, work, "--stop-after", "5") == 0
+    paused = json.loads((work / "paused.json").read_text())
+    assert paused["step"] == 5 and paused["total_steps"] == fitted.result["steps"]
+    assert not (work / "fit.json").exists() and not (work / "model.pt").exists()
+    assert paused["recovery_sha256"] == hashlib.sha256((work / "recovery.pt").read_bytes()).hexdigest()
+    assert [m["example_id"] for m in paused["monitor_margins"]] == [m["example_id"] for m in fitted.monitor[:8]]
+    assert len(paused["digests"]) == 3
+    steps = [json.loads(x)["step"] for x in (work / "health.jsonl").read_text().splitlines()]
+    assert steps == [0, 5]                                  # the extra probe only for --stop-after
+    assert fit_cli(fitted.data, work, "--resume", "--stop-after", "30") == 0     # into the third epoch
+    assert (work / "paused_5.json").exists()
+    assert json.loads((work / "paused.json").read_text())["step"] == 30
+    assert fit_cli(fitted.data, work, "--resume") == 0
+    r = json.loads((work / "fit.json").read_text())
+    assert r["final"]["digests"] == fitted.result["final"]["digests"]       # bit for bit the same training
+    assert [h["train_loss"] for h in r["history"]] == [h["train_loss"] for h in fitted.result["history"]]
+    assert (work / "monitor_scores.jsonl").read_text() == (fitted.work / "monitor_scores.jsonl").read_text()
+    assert [(x["step"], x["paused"]) for x in r["resumes"]] == [(5, True), (30, True)]
+    assert all(x["margin_max_abs_diff"] <= W.PAUSE_ATOL for x in r["resumes"])
+    assert not (work / "paused.json").exists()
+    assert fit_cli(fitted.data, work, "--resume") == 2                 # finished: nothing to resume
+
+
+def test_resume_after_a_crash_without_a_pause(fitted, tmp_path):
+    work = tmp_path / "work"
+    W.fit(fitted.data, work, seed=3, view="main", backend=fitted.backend, device="cpu", stop_after=13)
+    (work / "paused.json").unlink()                     # as if the process died right after the probe
+    r = W.fit(fitted.data, work, seed=3, view="main", backend=fitted.backend, device="cpu", resume=True)
+    assert r["final"]["digests"] == fitted.result["final"]["digests"]
+    assert r["resumes"] == [{"step": 13, "paused": False}]
+
+
+@pytest.mark.parametrize("case", ["seed", "view", "pilot", "data", "no_work", "no_recovery", "failed", "early_stop",
+                                  "margins", "digests", "recovery_changed", "fresh_exists", "past_end"])
+def test_resume_and_pause_refusals(fitted, tmp_path, case):
+    work = tmp_path / "work"
+    kw = dict(seed=3, view="main", backend=fitted.backend, device="cpu")
+    if case == "past_end":
+        with pytest.raises(W.WorkerError):
+            W.fit(fitted.data, work, stop_after=fitted.result["steps"], **kw)
+        assert not work.exists()
+        return
+    if case == "no_work":
+        with pytest.raises(W.WorkerError):
+            W.fit(fitted.data, work, resume=True, **kw)
+        return
+    W.fit(fitted.data, work, stop_after=6, **kw)
+    if case == "fresh_exists":
+        with pytest.raises(W.WorkerError):
+            W.fit(fitted.data, work, **kw)
+        return
+    data = fitted.data
+    paused = json.loads((work / "paused.json").read_text())
+    if case == "seed":
+        kw["seed"] = 4
+    elif case == "view":
+        kw["view"] = "curve"
+    elif case == "pilot":
+        kw["pilot"] = True
+    elif case == "data":
+        data = tmp_path / "data"
+        data.mkdir()
+        write_jsonl(data / "train.jsonl", fitted.train[:-1])
+        (data / "validation.jsonl").write_text((fitted.data / "validation.jsonl").read_text())
+    elif case == "no_recovery":
+        (work / "recovery.pt").unlink()
+    elif case == "failed":
+        (work / "failed.json").write_text("{}")
+    elif case == "early_stop":
+        kw["stop_after"] = 6
+    elif case == "margins":
+        paused["monitor_margins"][0]["margin"] += 0.5
+    elif case == "digests":
+        paused["digests"]["encoder"] = "0" * 64
+    elif case == "recovery_changed":
+        with open(work / "recovery.pt", "ab") as f:
+            f.write(b"\0")
+    (work / "paused.json").write_text(json.dumps(paused))
+    with pytest.raises((W.WorkerError, vm.WeightError)):
+        W.fit(data, work, resume=True, **kw)
+    assert not (work / "fit.json").exists() and not (work / "model.pt").exists()
+    assert (work / "failed.json").exists() == (case == "failed")       # a refused resume does not fail the job
+
+
+def test_two_consecutive_severe_probes_stop_without_promotion(fitted, tmp_path, monkeypatch):
+    monkeypatch.setattr(W.vh, "SEVERE_PAIR", 1e9)
+    monkeypatch.setattr(W.vh, "SEVERE_TV10", -1.0)
+    work = tmp_path / "work"
+    with pytest.raises(W.vh.HealthError):
+        W.fit(fitted.data, work, seed=3, view="main", backend=fitted.backend, device="cpu")
+    lines = [json.loads(x) for x in (work / "health.jsonl").read_text().splitlines()]
+    assert [x["status"] for x in lines] == ["severe", "severe"]
+    failed = json.loads((work / "failed.json").read_text())
+    assert failed["step"] == fitted.result["steps_per_epoch"] and "HealthError" in failed["error"]
+    assert not any((work / f).exists() for f in ("fit.json", "model.pt", "model.pt.pending", "recovery.pt"))
+    with pytest.raises(W.WorkerError):
+        W.fit(fitted.data, work, seed=3, view="main", backend=fitted.backend, device="cpu", resume=True)
+
+
+def test_warnings_keep_the_last_healthy_recovery_and_refuse_a_pause(fitted, tmp_path, monkeypatch):
+    real, calls = W.vh.classify, []
+
+    def classify(stats):                      # the first two probes as measured, every later one a warning
+        calls.append(1)
+        return real(stats) if len(calls) <= 2 else "warning"
+
+    monkeypatch.setattr(W.vh, "classify", classify)
+    work = tmp_path / "work"
+    r = W.fit(fitted.data, work, seed=3, view="main", backend=fitted.backend, device="cpu")
+    n = r["steps_per_epoch"]
+    assert r["health"]["warnings"] == 3 and r["health"]["final_status"] == "warning"
+    assert W.vr.load(work / "recovery.pt")["step"] == n                 # probes 0 and n healthy, then warnings
+    calls.clear()
+    work2 = tmp_path / "work2"
+    assert fit_cli_backend(fitted, work2, monkeypatch, "--stop-after", str(2 * n)) == 2
+    assert not (work2 / "paused.json").exists() and not (work2 / "failed.json").exists()
+    assert W.vr.load(work2 / "recovery.pt")["step"] == n
+
+
+def fit_cli_backend(fitted, work, monkeypatch, *extra):
+    monkeypatch.setattr(vm, "PinnedBackend", lambda device: fitted.backend)
+    return fit_cli(fitted.data, work, *extra)
+
+
+def test_cli_resume_and_stop_after_arguments():
+    a = W.parse_args(["fit", "--data", "d", "--work", "w", "--seed", "2", "--view", "main", "--resume",
+                      "--stop-after", "25"])
+    assert (a.resume, a.stop_after) == (True, 25)
+    b = W.parse_args(["fit", "--data", "d", "--work", "w", "--seed", "2", "--view", "main"])
+    assert (b.resume, b.stop_after) == (False, None)
+    assert W.main(["fit", "--data", "d", "--work", "w", "--seed", "2", "--view", "main", "--stop-after", "0"]) == 2
+
+
+def test_pilot_pauses_after_25_updates_and_finishes_on_resume(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    write_jsonl(data / "train.jsonl", make_rows(n_windows=20, seed=5, prefix="t"))
+    write_jsonl(data / "validation.jsonl", make_rows(n_windows=3, seed=6, prefix="m"))
+    kw = dict(seed=0, view="curve", pilot=True, backend=TinyBackend(), device="cpu")
+    p = W.fit(data, tmp_path / "work", stop_after=25, **kw)
+    assert (p["step"], p["total_steps"]) == (25, 48)
+    r = W.fit(data, tmp_path / "work", resume=True, **kw)
+    assert r["steps"] == 48 and r["resumes"][0]["step"] == 25
