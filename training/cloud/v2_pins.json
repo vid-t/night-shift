@@ -1,0 +1,183 @@
+{
+ "version": "v2",
+ "about": "Pins for training/cloud/v2_data.py. Corrected HAI table and fixed-sample folds of the Nebius retrain plan (19 Dec 2026).",
+ "sources": {
+  "night_shift": "0f3528b13c6424a9d433ecd77be9cac2f440fd72",
+  "TimeNet": "a8df12e78f5260e3759231c897bdf5ff6a690f8f",
+  "OpenTSLM": "2968f4b891baab4307f7e9d0043e87677b593a30",
+  "HAI": "2a814cebc9a66b06c9e5cd545e2d72e65d383737",
+  "table_revision": "e1d9b981a577819b4409baae19335afad7a77cd8"
+ },
+ "rows": 24132,
+ "all_records_sha256": "ed00e1788bdd13b805d061c6a32e58c5fcaaed0f1af7563e32ca8938b260e3c6",
+ "source_files": {
+  "timenet/examples_table.csv.gz": {
+   "sha256": "ccb9b244e12d8055e8d3d2c2969a095512406e4fa77d828611bb65085c8d2bc5"
+  },
+  "timenet/AUDIT.md": {
+   "sha256": "c68e04a9668efa7fe3af4327fd9922996672b1a16307ed663704d84995bff1e5"
+  },
+  "opentslm/train.jsonl": {
+   "sha256": "6d40cbbe8cebac113e2aee99fb17d0e558f19306a703dedc1b7a25e38f367681",
+   "ordered_id_list_sha256": "df82bc0c30c31d1aac04dbd8f8df07a5bc2e19921ec331cca8bb81a8c8be3e14",
+   "n": 3850,
+   "labels": {
+    "attack": 770,
+    "normal": 3080
+   }
+  },
+  "opentslm/validation.jsonl": {
+   "sha256": "574ff40f4da194fbe36d0e25fb0530a8bcd64a5c424241662aa88fb53978ae9c",
+   "ordered_id_list_sha256": "a0482dff1f88662897071a7f702799232ea6c6ace1c50a4e44c58cec3c47efa9",
+   "n": 1092,
+   "labels": {
+    "attack": 144,
+    "normal": 948
+   }
+  },
+  "opentslm/test.jsonl": {
+   "sha256": "b2bf1575dc21d991a1fc6c69a5802e7230674514f1d06199e606f50ce739a28b",
+   "ordered_id_list_sha256": "e892f5888f924fecda191b5e0ee5ac4a8c3a0d4f954f851322ca0dc7d3d4d956",
+   "n": 1536,
+   "labels": {
+    "attack": 82,
+    "normal": 1454
+   }
+  }
+ },
+ "calibration": {
+  "primary_rows": 642,
+  "negatives": 618,
+  "negative_ids_sha256": "fdc24a1634082b324ab80bc36a52c988c9313d7931b1c8fd481a8fd765b35fcc"
+ },
+ "folds": [
+  {
+   "name": "fold0",
+   "held": "20.07/test1",
+   "events": 28,
+   "n_train": 2972,
+   "n_eval": 2478,
+   "matched_n": 1638,
+   "train_hash": "92f63cacae2c0a95b299c55d9dfe91d35bf86a604c30ddef6b83ff1efd19e229",
+   "eval_hash": "69ec5bae27955a4c72e94dba67bd88756778e321ef83f65af05de6960b1e0b3b"
+  },
+  {
+   "name": "fold1",
+   "held": "21.03/test1",
+   "events": 5,
+   "n_train": 3724,
+   "n_eval": 408,
+   "matched_n": 258,
+   "train_hash": "6edcc401dd8cd43c1effc053bac2a4bf2dcb2dcc447ed26a426dcb7baa780b76",
+   "eval_hash": "34eebc6a84afcaa3d4ea2fe00b3e45efc37b973b81120410ddd558d9e0a7b394"
+  },
+  {
+   "name": "fold2",
+   "held": "21.03/test2",
+   "events": 17,
+   "n_train": 3445,
+   "n_eval": 1242,
+   "matched_n": 732,
+   "train_hash": "d20eecae6672cff1a47499adf01a09c3537c3bf205b86a5b35270f9588b131fb",
+   "eval_hash": "9de05c12c7d03b1296508ed9b6409ff0c944ce0784401a43e58b7f57a5b17698"
+  },
+  {
+   "name": "fold3",
+   "held": "21.03/test3",
+   "events": 8,
+   "n_train": 3625,
+   "n_eval": 600,
+   "matched_n": 360,
+   "train_hash": "f93dd715b3a54deed2cce19f1cf931257c9d91f5c712815f2006de8ef16601f6",
+   "eval_hash": "ba52f3f43f45cfa3cc2b44371c23ed444b752a6c5b54237521d3955bb9eaeb75"
+  },
+  {
+   "name": "fold4",
+   "held": "22.04/test1",
+   "events": 6,
+   "n_train": 3664,
+   "n_eval": 948,
+   "matched_n": 768,
+   "train_hash": "476f87720c31f71ed65b4b7b28c6cb46a0f343d8b66df328bc84965a810b8826",
+   "eval_hash": "4f4b8da3c5d810552120f4307b0312fc1b8f4f952a393455cfa8e0a00078492f"
+  },
+  {
+   "name": "fold5",
+   "held": "22.04/test2",
+   "events": 16,
+   "n_train": 3493,
+   "n_eval": 1008,
+   "matched_n": 528,
+   "train_hash": "b019ab63ccade901bf6942f216ddaa35fe6ea880b86976d7bdf4d6076620dda1",
+   "eval_hash": "92705a45f025dff9d2a15633e5512b2f6337a88c193babebc3a9fc71341df161"
+  },
+  {
+   "name": "fold6",
+   "held": "23.05/hai-test2",
+   "events": 30,
+   "n_train": 3053,
+   "n_eval": 3000,
+   "matched_n": 2100,
+   "train_hash": "99f08124046cba5a1e97c9d345b024ac2be276b385f1cc37990e527ab9ee3ef7",
+   "eval_hash": "800aa51fcccc992fc14bdc621dbcb4adbd4a7093bab1de83a8e41a8a33db8457"
+  }
+ ],
+ "duplicate_exclusions": [
+  {
+   "held": "21.03/test3",
+   "from": "2020-07-13 00:00:00",
+   "to": "2020-07-13 12:00:00",
+   "window_s": 300,
+   "rows": 336
+  }
+ ],
+ "fold_primary_rows": 6384,
+ "loops_per_window": 6,
+ "donor_map_sha256": "1e0cb9859f48737f23eb22b6628b4b827a20da509609f02edecf19cdab968239",
+ "salt": "night-shift-v2",
+ "monitor_rows": 64,
+ "pilot": {
+  "fold": "fold1",
+  "train_rows": 256
+ },
+ "staged": {
+  "fit/final/train.jsonl": "509a23dbea54036c314ab1ee2c3bd858546579d269a987e2d44f0fc0ca3d696b",
+  "fit/final/validation.jsonl": "44fe18c0035796cd61f5e9f12ccf7d1611bf05defc7de7e12c3291635b171547",
+  "fit/fold0/train.jsonl": "5ed3fa106068823b7d1d819945872cffd8d34774ff7282c3fc2c6bd87d9b20f3",
+  "fit/fold0/validation.jsonl": "448d0b0868d456e5e31fdff9cbd9264b1c0591d7fc649116b2cc6c21598837ca",
+  "fit/fold1/train.jsonl": "c0bba72ac667604cc7c907eb0dd2224228faa5a494d1ff380503770a1a58eee2",
+  "fit/fold1/validation.jsonl": "96804906d29c0746d6b97d03e68fe01d96d8537fb42dfffcde3a8ec0a942904d",
+  "fit/fold2/train.jsonl": "96ebf9ac869dcabeadba2d8f23bf7de2336dab90a04364a818655f7dcb96c276",
+  "fit/fold2/validation.jsonl": "735c6f435907ced53f173c162f782c4ba3aef76b5b5a14297fcefcef96992768",
+  "fit/fold3/train.jsonl": "98bba686524d106468de3dea7d370657f8428ee9b4b2e9d21ca9daf06645bef6",
+  "fit/fold3/validation.jsonl": "b7ffd19dcf4b7aeec9857bd0ea1bde195b33285480a87aba9f2a413924187609",
+  "fit/fold4/train.jsonl": "13cf1b6d85cbaeb4f8ea4d9077e7cd41bf00a3defcc5817ee6b3ca85794758b8",
+  "fit/fold4/validation.jsonl": "f4aa4ade0ee24a41df818fb1c08779bb9408eff39104aaae8aa14dc3b5d26c4c",
+  "fit/fold5/train.jsonl": "c9ef814d32532694af21e2e475a86c0aaab8c58b987518b78260dea30ababd06",
+  "fit/fold5/validation.jsonl": "56c9005b5c3b8159f54078b3aa8b6a83d54dd767e0f91521aa3e5037661e21da",
+  "fit/fold6/train.jsonl": "6a29ff51a59fe05e68f079a6d08d258fd1dd8d24e767ddd89e1c9906dc376f71",
+  "fit/fold6/validation.jsonl": "2f2416ffdc6a04c67eca8a3b97a50613718cf1ba9bbdf189ed2b143e0dfaece2",
+  "fit/pilot/train.jsonl": "e2558d3a425c80d147178c9b0cd7081a7e098e88f4fb37ec67edb37d0aa1cbd8",
+  "fit/pilot/validation.jsonl": "02fe7fba10e64746b704d2ac59b9acbad764c4cb6c05f34e9373708a1a49a81f",
+  "inputs/fold0.jsonl": "f27b8ae747ad472c7f61d4a3aac3174cb0bec9cbd2b3209c15594499c0c24d4d",
+  "inputs/fold1.jsonl": "9c340fe100ca61a4628a4e2fdf9c48ee497c7f3857f7aebcb3fa442c0e1b75b2",
+  "inputs/fold2.jsonl": "2b1bea06320de8500e44e530fd72a50de878b29e987fb7a0e11b1fb617f5ba22",
+  "inputs/fold3.jsonl": "242ed401e097bb96cf9d51fbce58ee065f0eb7a0919ca4c5adb75f5927de33f0",
+  "inputs/fold4.jsonl": "ff241907457f7c34ea89de14d6a2d45258ad1abe47cc5b46281c211d26e96de9",
+  "inputs/fold5.jsonl": "140317ab68339d022fc63e83d9980d28574622a37d2ac5a98e58ff22a49db671",
+  "inputs/fold6.jsonl": "bcffa7de5f086aa378f5a9303a2623914b41413630b8f0fc33c82ceab866af1e",
+  "inputs/pilot.jsonl": "9c340fe100ca61a4628a4e2fdf9c48ee497c7f3857f7aebcb3fa442c0e1b75b2",
+  "inputs/test.jsonl": "2be6b97840fea030cce462452f14f6a2470956377dfd02578e257c84e091ac38",
+  "inputs/validation.jsonl": "715822b3bacf1d44990fdc4c82c9f3d2bb3b1d550c75d9fa7ada59febbca62f6",
+  "truth/fold0.jsonl": "13c83aebf3b9f228a3f63338cd94c610585537673fc9544ab1576e53c866111d",
+  "truth/fold1.jsonl": "d2323b8b7ead6444d12244abd44178dbc9d4846c0eaa3245c0b22e14b4b07e1b",
+  "truth/fold2.jsonl": "9e3bf58b4e45c59b65feaece5580765eaceba5663474ad9ecd15c221286ca14b",
+  "truth/fold3.jsonl": "6ea10695ec65da30b9a5e6d306d73be5f37c674c9e6c5161b2803b43cf011b94",
+  "truth/fold4.jsonl": "434e3e854eeb36e547cd4e8bb2475e32775ef9ef004cdda6339f7f61758365a3",
+  "truth/fold5.jsonl": "c2e195a0126d33dbee95d63f37359fc99b097e7852b3088cd37796a98518220b",
+  "truth/fold6.jsonl": "0c614369e0a76c998b49348825661726547616d0eff211c896715fd1f23eaa1f",
+  "truth/pilot.jsonl": "d2323b8b7ead6444d12244abd44178dbc9d4846c0eaa3245c0b22e14b4b07e1b",
+  "truth/test.jsonl": "525d4b29ab4ce016e8a613c3b7e6d92b43e8b5e50d1a0ca8b2051c5a3c0f0843",
+  "truth/validation.jsonl": "169cdd34154ba90756ad9d23442e18fda4a48ec7181daaf1e9b33bdc289c1d19"
+ }
+}

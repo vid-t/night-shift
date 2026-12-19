@@ -1,5 +1,7 @@
 # Night Shift
 
+**Corrected v2 retrain.** See the [training and evaluation guide](training/cloud/V2.md). The results and instructions below describe the original v1 release.
+
 A small time-series language model reads 300 seconds of one control loop of a lab-scale power-plant testbed (HAI). It says whether the loop is under attack, names the second the attack began, and describes what it saw in a sentence. It is OpenTSLM-SP: the small language model Llama 3.2 1B plus a part that turns curves into input it can read. We trained it on all four releases of the HAI dataset for the TimeNet hackathon. We compare it with a classic statistical method and with a huge general model asked directly.
 
 **On the test set, run once, gradient boosting scores 54 of a perfect 82. Three of our models voting score 51, seven score 50. Chance alone could erase that gap. A huge general model asked directly is far behind both. Our model adds what gradient boosting does not give: the attack's start second and a sentence.**

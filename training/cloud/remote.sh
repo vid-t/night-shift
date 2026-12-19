@@ -30,6 +30,10 @@ remote() {  # run a command in ~/hai on the machine, with uv on the PATH
     "export PATH=\"\$HOME/.local/bin:\$PATH\"; mkdir -p ~/hai && cd ~/hai && $1"
 }
 
+if [[ "${1:-}" =~ ^(sync|setup|start)$ && "${HAI_LEGACY_V1:-}" != 1 ]]; then
+  echo "Legacy v1 only. See training/cloud/V2.md for v2 or set HAI_LEGACY_V1=1 to reproduce v1." >&2
+  exit 2
+fi
 case "${1:-}" in
   sync)
     for name in "${FILES[@]}"; do
@@ -52,7 +56,7 @@ case "${1:-}" in
   start)
     NAME="${2:?start needs a run name}"; shift 2
     # with NVIDIA's multi-process service running (see `mps`), the run joins it: several runs then share the card
-    remote "mkdir -p work && if pgrep -f nvidia-cuda-mps-control >/dev/null && [ -d \$HOME/mps/pipe ]; then export CUDA_MPS_PIPE_DIRECTORY=\$HOME/mps/pipe CUDA_MPS_LOG_DIRECTORY=\$HOME/mps/log; fi; (setsid nohup python3 training/cloud/run_variant.py $NAME $* > work/$NAME.out 2>&1 < /dev/null &) && sleep 1 && echo started $NAME"
+    remote "mkdir -p work && if pgrep -f nvidia-cuda-mps-control >/dev/null && [ -d \$HOME/mps/pipe ]; then export CUDA_MPS_PIPE_DIRECTORY=\$HOME/mps/pipe CUDA_MPS_LOG_DIRECTORY=\$HOME/mps/log; fi; (HAI_LEGACY_V1=1 setsid nohup python3 training/cloud/run_variant.py $NAME $* > work/$NAME.out 2>&1 < /dev/null &) && sleep 1 && echo started $NAME"
     ;;
   mps)
     remote 'export CUDA_MPS_PIPE_DIRECTORY=$HOME/mps/pipe CUDA_MPS_LOG_DIRECTORY=$HOME/mps/log; mkdir -p $CUDA_MPS_PIPE_DIRECTORY $CUDA_MPS_LOG_DIRECTORY;
