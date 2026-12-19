@@ -20,7 +20,7 @@ fit     DIR holds train.jsonl (the fit rows) and validation.jsonl (train-split m
         WORK/health.jsonl). Each healthy probe replaces WORK/recovery.pt (v2_worker_recovery.py); a warning or
         severe probe leaves the last healthy one. After training it saves model.pt.pending, reloads it into a fresh
         model and checks the same tensors and margins, and only then renames it model.pt and writes fit.json.
-        A fit that stops writes WORK/failed.json and never model.pt or fit.json.
+        A health failure writes WORK/failed.json and disqualifies the attempt. Only fit.json marks completion.
         --resume: continue WORK from recovery.pt (same --data, --seed, --view and --pilot; refused for another fit,
         a finished one or one with failed.json). A paused fit's margins and tensors are checked against paused.json,
         which is then renamed paused_<step>.json.
@@ -47,6 +47,7 @@ Views: main (zsize curves, size and law hints) and curve (the same curves, no de
 training/HAIAttackQADataset.py, `render_v2`.
 """
 import argparse
+from contextlib import contextmanager
 import gc
 import hashlib
 import importlib.util
@@ -293,6 +294,17 @@ def _pause_margins(model, samples, rows, batch_size) -> list[dict]:
     return [{"example_id": r["example_id"], "margin": m, "greedy": g} for r, (m, g) in zip(rows, scored)]
 
 
+@contextmanager
+def deterministic_training():
+    previous = torch.get_deterministic_debug_mode()
+    torch.use_deterministic_algorithms(True)
+    try:
+        yield
+    finally:
+        torch.set_deterministic_debug_mode(previous)
+
+
+@deterministic_training()
 def fit(data, work, seed: int, view: str, pilot: bool = False, device: str | None = None, backend=None,
         batch_size: int = 8, resume: bool = False, stop_after: int | None = None) -> dict:
     """Train one detector into WORK; return the contents of WORK/fit.json (or of WORK/paused.json after a pause)."""
@@ -307,7 +319,7 @@ def fit(data, work, seed: int, view: str, pilot: bool = False, device: str | Non
     if resume:
         if not work.is_dir():
             raise WorkerError(f"--resume: {work} does not exist")
-        if (work / "fit.json").exists() or (work / "model.pt").exists():
+        if (work / "fit.json").exists():
             raise WorkerError(f"--resume: {work} is a completed fit")
         if (work / vr.FAILED).exists():
             raise WorkerError(f"--resume: {work} failed ({vr.FAILED}); it is kept for inspection, not resumed")
@@ -338,17 +350,6 @@ def fit(data, work, seed: int, view: str, pilot: bool = False, device: str | Non
     log(f"fit view={view} seed={seed} pilot={pilot} epochs={epochs} device={device} resume={resume} "
         f"stop_after={stop_after}: {len(train_rows)} training rows, {len(monitor_rows)} monitor rows")
 
-    was_deterministic = torch.are_deterministic_algorithms_enabled()
-    torch.use_deterministic_algorithms(True)
-    try:
-        return _fit(**locals())
-    finally:
-        torch.use_deterministic_algorithms(was_deterministic)
-
-
-def _fit(*, t_start, data, work, seed, view, pilot, device, backend, batch_size, resume, stop_after, train_path,
-         monitor_path, train_all, monitor_all, overlap, norms, norms_sha, train_rows, monitor_rows, epochs,
-         steps_per_epoch, total, **_) -> dict:
     backend = backend or vm.PinnedBackend(device)
     provenance = backend.provenance()
     seed_everything(seed)
@@ -364,7 +365,7 @@ def _fit(*, t_start, data, work, seed, view, pilot, device, backend, batch_size,
     log(f"start weights loaded {start_counts}; encoder response {start_response:.4f}")
     weight = next(model.encoder.parameters())
     try:
-        panel = vh.panel(train_all, ds.scale, weight.device, weight.dtype)
+        panel = vh.panel(train_rows, ds.scale, weight.device, weight.dtype)
     except ValueError as e:
         raise WorkerError(str(e)) from e
     panel_sha = vh.panel_digest(panel)
@@ -385,6 +386,7 @@ def _fit(*, t_start, data, work, seed, view, pilot, device, backend, batch_size,
         start_digests=start_digests, panel_sha256=panel_sha, optimizer=optimizer_record())
     step, train_seconds, history, running = 0, 0.0, [], 0.0
     guard, resumes, prior_peak, prior_seconds = vh.Guard(), [], 0.0, 0.0
+    health_path = work / "health.jsonl"
     if resume:
         ck = vr.load(work / vr.RECOVERY)
         wrong = sorted(k for k in identity if ck["identity"].get(k) != identity[k])
@@ -416,11 +418,19 @@ def _fit(*, t_start, data, work, seed, view, pilot, device, backend, batch_size,
             now = _pause_margins(model, monitor_samples, monitor_rows, batch_size)
             if [x["example_id"] for x in now] != [x["example_id"] for x in p["monitor_margins"]]:
                 raise WorkerError("the pause rows differ from the ones in paused.json")
+            if any(not _finite(b["margin"]) for b in p["monitor_margins"]):
+                raise NonFiniteError("nonfinite saved monitor margin")
             diff = max(abs(a["margin"] - b["margin"]) for a, b in zip(now, p["monitor_margins"]))
             if diff > PAUSE_ATOL:
                 raise vm.WeightError(f"margins after resume differ from the pause by {diff:.3g} (allowed {PAUSE_ATOL})")
-            os.replace(paused_path, work / f"paused_{step}.json")
             record = {"step": step, "paused": True, "margin_max_abs_diff": diff}
+        # Rewind probe history before replay. Only fit.json marks completed publication.
+        vh.restore_log(health_path, ck["health_bytes"], step)
+        if paused_path.is_file():
+            os.replace(paused_path, work / f"paused_{step}.json")
+        orphan = work / "model.pt"
+        if orphan.exists():
+            os.replace(orphan, work / f"unpublished-{time.time_ns()}.pt")
         resumes.append(record)
         vr.set_rng_state(ck["rng"])
         log(f"resumed at step {step}/{total} from {vr.RECOVERY}: {record}")
@@ -429,11 +439,11 @@ def _fit(*, t_start, data, work, seed, view, pilot, device, backend, batch_size,
         work.mkdir(parents=True)
         (work / "epochs").mkdir()
 
-    health_path = work / "health.jsonl"
     meta_common = {"seed": seed, "view": view, "pilot": bool(pilot), "epochs": epochs, "total_steps": total}
 
     def save_recovery():
         vr.save(work / vr.RECOVERY, vm.component_states(model), optimizer, scheduler, {
+            "health_bytes": health_path.stat().st_size,
             "identity": identity, "step": step, "running": running, "history": history,
             "train_seconds": train_seconds, "guard": guard.state(), "resumes": resumes,
             "peak_gb": max(prior_peak, vm.peak_gb()), "seconds": prior_seconds + time.time() - t_start,
@@ -497,6 +507,7 @@ def _fit(*, t_start, data, work, seed, view, pilot, device, backend, batch_size,
                         raise PauseRefused(f"--stop-after {stop_after}: the probe is {status}, not healthy; "
                                            f"{vr.RECOVERY} keeps the last healthy step")
                     paused = {"format": vr.PAUSED_FORMAT, "step": step, "epoch": epoch, "stop_after": stop_after,
+                              "deterministic": torch.are_deterministic_algorithms_enabled(),
                               "total_steps": total, "seed": seed, "view": view, "pilot": bool(pilot),
                               "recovery_sha256": vm.sha256_file(work / vr.RECOVERY),
                               "digests": vm.component_digests(model), "batch_size": batch_size,
@@ -509,35 +520,35 @@ def _fit(*, t_start, data, work, seed, view, pilot, device, backend, batch_size,
             raise WorkerError(f"schedule incomplete: {step} steps, scheduler at {scheduler.last_epoch}, planned {total}")
         if guard.last == "severe":
             raise vh.HealthError("the last health probe is severe: the fit is not promoted")
+
+        pending = work / "model.pt.pending"
+        model_sha = vm.save_checkpoint(model, pending, {**meta_common, "epoch": epochs, "step": step})
+        history[-1]["sha256"] = model_sha
+        final_digests = vm.component_digests(model)
+        before = checked_margins(model, monitor_samples[:RELOAD_CHECK_ROWS], batch_size, "the trained model")
+        peak = max(prior_peak, vm.peak_gb())
+        del model, optimizer, scheduler
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+        expect = {**meta_common, "epoch": epochs, "step": total}
+        model = load_fitted(backend, pending, expect, final_digests)
+        if vm.sha256_file(pending) != model_sha:
+            raise vm.WeightError("model.pt changed after it was written")
+        reload_response = vm.check_encoder(model, "after reload")
+        scored = checked_margins(model, monitor_samples, batch_size, "the monitor rows")
+        diff = max(abs(a[0] - b[0]) for a, b in zip(before, scored))
+        if diff > RELOAD_ATOL:
+            raise vm.WeightError(f"reloaded margins differ by {diff:.3g} (allowed {RELOAD_ATOL})")
+        write_jsonl(work / "monitor_scores.jsonl",
+                    [{"example_id": r["example_id"], "label": r["label"], "margin": m, "greedy": g}
+                     for r, (m, g) in zip(monitor_rows, scored)])
+        os.replace(pending, work / "model.pt")
     except (WorkerError, vm.WeightError, vh.HealthError) as e:
         if not isinstance(e, PauseRefused):
             write_json(work / vr.FAILED, {"step": step, "error": f"{type(e).__name__}: {e}"})
         raise
-
-    pending = work / "model.pt.pending"
-    model_sha = vm.save_checkpoint(model, pending, {**meta_common, "epoch": epochs, "step": step})
-    history[-1]["sha256"] = model_sha
-    final_digests = vm.component_digests(model)
-    before = checked_margins(model, monitor_samples[:RELOAD_CHECK_ROWS], batch_size, "the trained model")
-    peak = max(prior_peak, vm.peak_gb())
-    del model, optimizer, scheduler
-    gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
-
-    expect = {**meta_common, "epoch": epochs, "step": total}
-    model = load_fitted(backend, pending, expect, final_digests)
-    if vm.sha256_file(pending) != model_sha:
-        raise vm.WeightError("model.pt changed after it was written")
-    reload_response = vm.check_encoder(model, "after reload")
-    scored = checked_margins(model, monitor_samples, batch_size, "the monitor rows")
-    diff = max(abs(a[0] - b[0]) for a, b in zip(before, scored))
-    if diff > RELOAD_ATOL:
-        raise vm.WeightError(f"reloaded margins differ by {diff:.3g} (allowed {RELOAD_ATOL})")
-    write_jsonl(work / "monitor_scores.jsonl",
-                [{"example_id": r["example_id"], "label": r["label"], "margin": m, "greedy": g}
-                 for r, (m, g) in zip(monitor_rows, scored)])
-    os.replace(pending, work / "model.pt")
 
     result = {
         "format": FIT_FORMAT,

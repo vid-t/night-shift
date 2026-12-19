@@ -792,7 +792,7 @@ def test_resume_after_a_crash_without_a_pause(fitted, tmp_path):
 
 
 @pytest.mark.parametrize("case", ["seed", "view", "pilot", "data", "no_work", "no_recovery", "failed", "early_stop",
-                                  "margins", "digests", "recovery_changed", "fresh_exists", "past_end"])
+                                  "margins", "nan_margin", "digests", "recovery_changed", "fresh_exists", "past_end"])
 def test_resume_and_pause_refusals(fitted, tmp_path, case):
     work = tmp_path / "work"
     kw = dict(seed=3, view="main", backend=fitted.backend, device="cpu")
@@ -831,6 +831,8 @@ def test_resume_and_pause_refusals(fitted, tmp_path, case):
         kw["stop_after"] = 6
     elif case == "margins":
         paused["monitor_margins"][0]["margin"] += 0.5
+    elif case == "nan_margin":
+        paused["monitor_margins"][-1]["margin"] = float("nan")
     elif case == "digests":
         paused["digests"]["encoder"] = "0" * 64
     elif case == "recovery_changed":
@@ -902,3 +904,55 @@ def test_pilot_pauses_after_25_updates_and_finishes_on_resume(tmp_path):
     assert (p["step"], p["total_steps"]) == (25, 48)
     r = W.fit(data, tmp_path / "work", resume=True, **kw)
     assert r["steps"] == 48 and r["resumes"][0]["step"] == 25
+
+
+def test_final_guard_failure_disqualifies_resume(fitted, tmp_path, monkeypatch):
+    work = tmp_path / "reload"
+    check = vm.check_encoder
+
+    def fail_reload(model, when):
+        if when == "after reload":
+            raise vm.WeightError("dead after reload")
+        return check(model, when)
+
+    monkeypatch.setattr(vm, "check_encoder", fail_reload)
+    with pytest.raises(vm.WeightError, match="dead after reload"):
+        W.fit(fitted.data, work, 3, "main", backend=fitted.backend, device="cpu")
+    assert (work / "failed.json").exists() and not (work / "model.pt").exists()
+    with pytest.raises(W.WorkerError, match="failed"):
+        W.fit(fitted.data, work, 3, "main", backend=fitted.backend, device="cpu", resume=True)
+
+
+def test_resume_interrupted_publication(fitted, tmp_path):
+    import shutil
+
+    work = tmp_path / "unpublished"
+    shutil.copytree(fitted.work, work)
+    (work / "fit.json").unlink()
+    resumed = W.fit(fitted.data, work, 3, "main", backend=fitted.backend, device="cpu", resume=True)
+    assert resumed["final"]["digests"] == fitted.result["final"]["digests"]
+    assert (work / "fit.json").is_file()
+
+
+def test_resume_archives_probes_after_the_checkpoint(fitted, tmp_path):
+    work = tmp_path / "replay"
+    W.fit(fitted.data, work, 3, "main", backend=fitted.backend, device="cpu", stop_after=5)
+    with (work / "health.jsonl").open("a") as f:
+        f.write('{"status":"warning","step":12}\n{"partial":')
+    r = W.fit(fitted.data, work, 3, "main", backend=fitted.backend, device="cpu", resume=True)
+    steps = [p["step"] for p in W.read_jsonl(work / "health.jsonl")]
+    assert steps == sorted(set(steps)) and len(steps) == r["health"]["probes"]
+    assert next(work.glob("health-rollback-*")).read_text().endswith('{"partial":')
+
+
+def test_healthy_then_severe_never_overwrites_recovery(fitted, tmp_path, monkeypatch):
+    work = tmp_path / "crash"
+    W.fit(fitted.data, work, 3, "main", backend=fitted.backend, device="cpu", stop_after=5)
+    digest = vm.sha256_file(work / "recovery.pt")
+    monkeypatch.setattr(W.vh, "classify", lambda stats: "severe")
+    with pytest.raises(W.vh.HealthError):
+        W.fit(fitted.data, work, 3, "main", backend=fitted.backend, device="cpu", resume=True)
+    assert vm.sha256_file(work / "recovery.pt") == digest
+    assert not any((work / name).exists() for name in ("model.pt", "fit.json"))
+    with pytest.raises(W.WorkerError, match="failed"):
+        W.fit(fitted.data, work, 3, "main", backend=fitted.backend, device="cpu", resume=True)

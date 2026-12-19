@@ -33,7 +33,8 @@ def read_pause(work, step):
     if any((work / name).exists() for name in ("model.pt", "fit.json")):
         raise ValueError("a rehearsal must never produce a finished fit")
     pause = json.loads((work / "paused.json").read_text())
-    if pause["step"] != step or pause["recovery_sha256"] != v2_data.file_sha256(work / "recovery.pt"):
+    if (pause["step"] != step or pause["deterministic"] is not True
+            or pause["recovery_sha256"] != v2_data.file_sha256(work / "recovery.pt")):
         raise ValueError(f"expected a recoverable pause at {step}")
     return pause
 
@@ -63,12 +64,14 @@ def compare(a, b):
         raise ValueError("monitor margins differ or are invalid")
 
 
-def verify_schedule(path, training_rows):
+def verify_schedule(path, fold):
     """Read the actual AdamW and scheduler state, including the restored step, before reporting success."""
     from v2_worker_recovery import load
 
     checkpoint = load(path)
-    total = 4 * training_rows
+    total = 4 * fold["n_train"]
+    if checkpoint["identity"]["panel_sha256"] != fold["panel_sha256"]:
+        raise ValueError("health panel differs from the pinned fold sample")
     rates = [g["initial_lr"] for g in checkpoint["optimizer"]["param_groups"]]
     resume, = checkpoint["resumes"]
     if (rates != [2e-5, 1e-4, 1e-4] or checkpoint["scheduler"]["last_epoch"] != 500
@@ -106,9 +109,10 @@ def run(data, results, fold):
     compare(continuous, restored)
     if probes(results / "restored") != expected:
         raise ValueError("sensor response changed on resume")
-    rows = next(f["n_train"] for f in v2_data.load_pins()["folds"] if f["name"] == fold)
+    pin = next(f for f in v2_data.load_pins()["folds"] if f["name"] == fold)
     report = {
-        **verify_schedule(results / "restored/recovery.pt", rows),
+        **verify_schedule(results / "restored/recovery.pt", pin),
+        "deterministic": True, "panel_sha256": pin["panel_sha256"],
         "kind": "training-only rehearsal", "fold": fold, "seed": 0, "view": "main",
         "data": {k: v for k, v in files.items() if k.startswith(part + "/")},
         "forced_stop": True, "repeat_25": True, "resume_from": 250, "matched_at": 500, "health": expected,

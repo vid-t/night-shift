@@ -53,6 +53,7 @@
  "folds": [
   {
    "name": "fold0",
+   "panel_sha256": "205e9cb477bf27175793bfa7c32a35c110267dc9a94ace3248fc000518cac593",
    "held": "20.07/test1",
    "events": 28,
    "n_train": 2972,
@@ -63,6 +64,7 @@
   },
   {
    "name": "fold1",
+   "panel_sha256": "a372a004b89c20676c2e107c34db83cd067edc0c179318d7d20fcf508dae8feb",
    "held": "21.03/test1",
    "events": 5,
    "n_train": 3724,
@@ -73,6 +75,7 @@
   },
   {
    "name": "fold2",
+   "panel_sha256": "5961a4a75d4d4cf15d01b79c7b9786962c32298ae80a465c34c8a4d36b5b2f90",
    "held": "21.03/test2",
    "events": 17,
    "n_train": 3445,
@@ -83,6 +86,7 @@
   },
   {
    "name": "fold3",
+   "panel_sha256": "7e153f1a25cf47ce3287d422ef6a02526945bb30d06f97c1de27d61633eb98fb",
    "held": "21.03/test3",
    "events": 8,
    "n_train": 3625,
@@ -93,6 +97,7 @@
   },
   {
    "name": "fold4",
+   "panel_sha256": "1eacca874a77f4c4893da814645dbf32b8369d800304745643961120a99edb95",
    "held": "22.04/test1",
    "events": 6,
    "n_train": 3664,
@@ -103,6 +108,7 @@
   },
   {
    "name": "fold5",
+   "panel_sha256": "d85d3f679735defabb44764deee75c6cc61ce196364ce5f40166ac3ad0199c12",
    "held": "22.04/test2",
    "events": 16,
    "n_train": 3493,
@@ -113,6 +119,7 @@
   },
   {
    "name": "fold6",
+   "panel_sha256": "cb2eae94cf23b188278b9373fbb3e2cc085db348864c0176c769ec6a5e2a1b62",
    "held": "23.05/hai-test2",
    "events": 30,
    "n_train": 3053,

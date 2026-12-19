@@ -16,6 +16,8 @@ import datetime
 import hashlib
 import json
 import math
+import os
+import time
 from pathlib import Path
 
 import numpy as np
@@ -107,6 +109,22 @@ def probe_due(step: int, steps_per_epoch: int, stop_after: int | None) -> str | 
     return None
 
 
+def restore_log(path: Path, length: int, step: int):
+    """Keep one trace for the resumed trajectory and retain any uncommitted readings separately."""
+    with path.open("r+b") as f:
+        saved = f.read(length)
+        if len(saved) != length or not saved.endswith(b"\n") or json.loads(saved.splitlines()[-1])["step"] != step:
+            raise HealthError("health log differs from the saved checkpoint")
+        tail = f.read()
+        if tail:
+            with path.with_name(f"health-rollback-{time.time_ns()}.jsonl").open("xb") as archive:
+                archive.write(tail)
+                archive.flush()
+                os.fsync(archive.fileno())
+            f.truncate(length)
+            os.fsync(f.fileno())
+
+
 class Guard:
     """Consecutive severe readings and warning count; `state` round-trips through the recovery checkpoint."""
 
@@ -135,6 +153,7 @@ class Guard:
         with open(Path(path), "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, allow_nan=False) + "\n")
             f.flush()
+            os.fsync(f.fileno())
         if self.streak >= SEVERE_STREAK:
             raise HealthError(f"{self.streak} consecutive severe health probes at step {step}: pair_median "
                               f"{stats['pair_median']:.4g}, tv10 {stats['tv10']:.3f}")
