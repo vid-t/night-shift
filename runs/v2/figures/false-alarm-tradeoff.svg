@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" width="860" height="400" role="img" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>Historical test: attacks found as more false alarms are allowed</title>
+<rect width="860" height="400" fill="#ffffff"/>
+<line x1="56" y1="14" x2="76" y2="14" stroke="#1d4f91" stroke-width="2.5" stroke-linecap="round"/>
+<text x="83" y="18.5" font-size="12" font-weight="400" fill="#435163">Night Shift</text>
+<line x1="177" y1="14" x2="197" y2="14" stroke="#eb6834" stroke-width="2.5" stroke-linecap="round"/>
+<text x="204" y="18.5" font-size="12" font-weight="400" fill="#435163">Gradient boosting</text>
+<line x1="340" y1="14" x2="360" y2="14" stroke="#1baf7a" stroke-width="2.5" stroke-linecap="round"/>
+<text x="367" y="18.5" font-size="12" font-weight="400" fill="#435163">MiniRocket</text>
+<text x="454" y="18.5" font-size="12" font-weight="400" fill="#5d6b7b">All three trained on the same rows.</text>
+<line x1="56" y1="346" x2="836" y2="346" stroke="#c7d0da" stroke-width="1" stroke-linecap="round"/>
+<text x="47" y="350" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="end">0</text>
+<line x1="56" y1="270.5" x2="836" y2="270.5" stroke="#e6ebf0" stroke-width="1" stroke-linecap="round"/>
+<text x="47" y="274.5" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="end">14</text>
+<line x1="56" y1="195" x2="836" y2="195" stroke="#e6ebf0" stroke-width="1" stroke-linecap="round"/>
+<text x="47" y="199" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="end">28</text>
+<line x1="56" y1="119.5" x2="836" y2="119.5" stroke="#e6ebf0" stroke-width="1" stroke-linecap="round"/>
+<text x="47" y="123.5" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="end">42</text>
+<line x1="56" y1="44" x2="836" y2="44" stroke="#e6ebf0" stroke-width="1" stroke-linecap="round"/>
+<text x="47" y="48" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="end">56</text>
+<text x="56" y="363" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="middle">0</text>
+<text x="251" y="363" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="middle">10</text>
+<text x="446" y="363" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="middle">20</text>
+<text x="641" y="363" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="middle">30</text>
+<text x="836" y="363" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="middle">40</text>
+<text x="56" y="386" font-size="12" font-weight="700" fill="#435163">False alarms allowed, of 1,454 normal rows</text>
+<text x="56" y="36" font-size="12" font-weight="700" fill="#435163">Attacks found, of 56</text>
+<line x1="329" y1="44" x2="329" y2="346" stroke="#435163" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="335" y="338" font-size="11.5" font-weight="700" fill="#435163">limit: 14</text>
+<path d="M56 286.68H75.5V270.5H95V259.71H114.5V243.54H134V200.39H153.5V189.61H173V184.21H192.5V168.04H212V168.04H231.5V157.25H251V146.46H270.5V135.68H290V124.89H309.5V124.89H329V119.5H348.5V119.5H368V114.11H387.5V114.11H407V114.11H426.5V108.71H446V103.32H465.5V103.32H485V97.93H504.5V92.54H524V92.54H543.5V92.54H563V92.54H582.5V92.54H602V87.14H621.5V87.14H641V87.14H660.5V81.75H680V81.75H699.5V81.75H719V76.36H738.5V70.96H758V70.96H777.5V70.96H797V65.57H816.5V65.57H836V65.57" fill="none" stroke="#1d4f91" stroke-width="2.2" stroke-linejoin="round"/>
+<path d="M56 232.75H75.5V211.18H95V151.86H114.5V146.46H134V146.46H153.5V119.5H173V97.93H192.5V97.93H212V97.93H231.5V81.75H251V81.75H270.5V81.75H290V81.75H309.5V81.75H329V81.75H348.5V81.75H368V76.36H387.5V76.36H407V76.36H426.5V70.96H446V70.96H465.5V70.96H485V70.96H504.5V70.96H524V70.96H543.5V70.96H563V65.57H582.5V65.57H602V65.57H621.5V65.57H641V65.57H660.5V65.57H680V65.57H699.5V65.57H719V65.57H738.5V65.57H758V65.57H777.5V65.57H797V65.57H816.5V54.79H836V54.79" fill="none" stroke="#eb6834" stroke-width="2.2" stroke-linejoin="round"/>
+<path d="M56 346H75.5V130.29H95V130.29H114.5V130.29H134V124.89H153.5V124.89H173V119.5H192.5V119.5H212V119.5H231.5V114.11H251V114.11H270.5V114.11H290V114.11H309.5V114.11H329V114.11H348.5V92.54H368V87.14H387.5V87.14H407V87.14H426.5V87.14H446V87.14H465.5V87.14H485V87.14H504.5V87.14H524V81.75H543.5V81.75H563V81.75H582.5V81.75H602V81.75H621.5V81.75H641V81.75H660.5V81.75H680V81.75H699.5V81.75H719V81.75H738.5V81.75H758V81.75H777.5V81.75H797V81.75H816.5V81.75H836V81.75" fill="none" stroke="#1baf7a" stroke-width="2.2" stroke-linejoin="round"/>
+<path d="M329 107.61L335.5 114.11L329 120.61L322.5 114.11z" fill="#1baf7a" stroke="#ffffff" stroke-width="2"/>
+<text x="319" y="105.11" font-size="13" font-weight="700" fill="#111b27" text-anchor="end">43</text>
+<rect x="324.5" y="77.25" width="9" height="9" rx="1.5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
+<text x="319" y="72.75" font-size="13" font-weight="700" fill="#111b27" text-anchor="end">49</text>
+<circle cx="329" cy="119.5" r="5" fill="#1d4f91" stroke="#ffffff" stroke-width="2"/>
+<text x="319" y="138.5" font-size="13" font-weight="700" fill="#111b27" text-anchor="end">42</text>
+</svg>
