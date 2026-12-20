@@ -171,7 +171,7 @@ html.is-fading.is-switching-to-writeup .bar__nav { animation: hai-fade-in calc(v
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
-/* ---- write-up: one calm reading column; the top, then five numbered parts ---- */
+/* ---- write-up: one calm reading column; the top, then six numbered parts ---- */
 #view-writeup { --col: 920px; counter-reset: part; }
 .wu-top, .part, .credits { max-width: calc(var(--col) + 2 * var(--gut)); margin: 0 auto; padding-left: var(--gut); padding-right: var(--gut); }
 .wu-top { padding-top: var(--s8); padding-bottom: var(--s7); }
@@ -179,8 +179,10 @@ html.is-fading.is-switching-to-writeup .bar__nav { animation: hai-fade-in calc(v
 .lede { margin-top: var(--s5); font-size: 1.1875rem; line-height: 1.5; color: var(--ink-2); max-width: 38em; }
 .lede b { color: var(--ink); }
 .lede--result { color: var(--ink); }
+/* the December update: set apart by the figures' heavy rule, no box */
+.lede--update { color: var(--ink); border-top: 4px solid var(--ink); padding-top: var(--s3); }
 .toc { margin-top: var(--s7); display: grid; grid-template-columns: 1fr; border-top: 1px solid var(--rule); }
-@media (min-width: 720px) { .toc { grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: var(--s4); } }
+@media (min-width: 720px) { .toc { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--s4); } }
 .toc a { display: flex; align-items: baseline; gap: var(--s3); padding: var(--s3) var(--s4) var(--s3) 0; min-height: 44px; border-bottom: 1px solid var(--rule-soft); color: var(--ink); text-decoration: none; font-weight: 550; }
 .toc a:hover { color: var(--model); }
 .toc__n { font-family: var(--f-mono); font-size: .875rem; font-weight: 500; color: var(--ink-3); min-width: 1ch; }

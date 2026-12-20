@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Night Shift</title>
-<meta name="description" content="Night Shift: a small language model watches one control loop of a lab plant and says whether it is under attack. On the test set, gradient boosting scores 54 of 82 and our votes 51 and 50, so gradient boosting is slightly ahead; our model adds the start second and a sentence. An interactive demo with real windows, the test result, and its limits.">
+<meta name="description" content="Night Shift: a small language model watches one control loop of a lab plant and says whether it is under attack. Retrained on corrected data in December 2026, it trains reliably and reads the sensor curves, but gradient boosting still finds more attacks: 47 of 56 against 35 at a strict false-alarm limit. An interactive demo with real windows, both studies, and their limits.">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/geist-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
@@ -29,6 +29,7 @@
       <a href="#training">3 Training</a>
       <a href="#results">4 Results</a>
       <a href="#conclusions">5 Conclusions and limits</a>
+      <a href="#retrain">6 The retrain</a>
     </nav>
   </div>
 </header>
@@ -151,9 +152,10 @@
 <section id="view-writeup" class="view view--writeup" aria-label="Write-up">
 <div id="top"></div>
 
-<!-- Top: title, summary, the five parts -->
+<!-- Top: title, the December update, summary, the six parts -->
 <header class="wu-top" aria-labelledby="hero-h">
   <h1 id="hero-h">OpenTSLM model for monitoring power plant telemetry to explain &amp; find attacks.</h1>
+  <p class="lede lede--update"><b>Update, December 2026.</b> We ran the study again on corrected data, under stricter rules. The retrained model trains reliably and reads the sensor curves. It does not find attacks better than gradient boosting: at a strict false-alarm limit, gradient boosting finds <span data-v="test.systems.1.found">47</span> of <span data-v="test.attacks">56</span> attacks and the retrained model <span data-v="test.systems.0.found">35</span>. <a href="#retrain">Part 6</a> has the retrain. Parts 1 to 5 are the first release, as published in November 2026.</p>
   <p class="lede">We took OpenTSLM-SP, a time-series language model built on Llama 3.2 1B, and trained it further on data from a lab power plant. It reads 300 seconds of one control loop: a target, a measurement and a command. It answers three things: attack or normal, the second the attack began, and one sentence on what it saw.</p>
   <p class="lede lede--result"><b>We compared it with gradient boosting, a standard statistical method. On the test set, run once, gradient boosting scores <span data-x="test.systems.0.score">54</span> of a perfect <span data-x="test.perfect">82</span>. Three of our models voting score <span data-x="test.systems.2.score">51</span>, seven score <span data-x="test.systems.3.score">50</span>.</b></p>
   <p class="lede"><b>Why use an OpenTSLM model?</b> It explains its call with a start second and a sentence, which gradient boosting does not give. And three of our models voting are far more accurate than Kimi K3.1 Pro, a much larger general-purpose model that was not trained on the plant, at about a third of the cost.</p>
@@ -163,6 +165,7 @@
     <a href="#training"><span class="toc__n">3</span> Training</a>
     <a href="#results"><span class="toc__n">4</span> Results</a>
     <a href="#conclusions"><span class="toc__n">5</span> Conclusions and limits</a>
+    <a href="#retrain"><span class="toc__n">6</span> The retrain</a>
   </nav>
 </header>
 
@@ -436,11 +439,125 @@
   </div>
 </section>
 
+<!-- 6. The retrain (December 2026). Numbers: data/v2.json, bound with data-v. -->
+<section class="part" id="retrain" aria-labelledby="retrain-h">
+  <h2 class="part__h" id="retrain-h">The retrain: training is stable and the curves count. Gradient boosting still finds more attacks.</h2>
+  <div class="prose">
+    <p><b>Why we ran it again.</b> Reviews of the first release found weak spots. Some attack seconds in the labels were off. We had picked our designs on a check set of only 15 attacks. And the test set had been scored before. In December 2026 we rebuilt the data and repeated the study under rules fixed in advance. Its numbers cannot be set beside those of parts 1 to 5: the data, the answer and the score all changed.</p>
+    <ul>
+      <li><b>The answer.</b> The retrained model says attack or normal, nothing else. We score how strongly it leans to "attack". It names no start second and writes no sentence, and we claim nothing about either.</li>
+      <li><b>The judging.</b> One recipe, fixed before the runs, with no search. Seven training recordings are each held out in turn and scored by a model that never saw them: <span data-v="held_out.attacks">110</span> attacks. The test set comes last, once.</li>
+      <li><b>The comparisons.</b> Gradient boosting, and MiniRocket, a classic method that reads the raw curves. Each is trained on the same <span data-v="training.sample_rows">3,850</span> windows as our model, and again on all <span data-v="training.all_rows">18,636</span>.</li>
+      <li><b>The repeats.</b> Three runs of the recipe. Their scores are averaged. "Our model" below means that average.</li>
+    </ul>
+  </div>
+
+  <h3 class="part__sub" id="retrain-training">Training is stable now</h3>
+  <div class="prose">
+    <p>The first attempt failed in a way the training error did not show. The curve encoder went blind: it gave nearly the same output for every curve, and the model kept fitting the labels. Training the encoder ten times more slowly fixed it. We now measure the encoder every 250 updates: how differently does it treat two different curves?</p>
+  </div>
+  <figure class="fig" aria-labelledby="v2-health-fig-h">
+    <h3 class="fig__h" id="v2-health-fig-h">All <span data-v="training.runs">31</span> training runs stayed healthy. The lowest of <span data-v="training.checks">1,850</span> readings was <span data-v="training.lowest" data-d="3">0.537</span>; the warning level is <span data-v="training.warning" data-d="2">0.30</span>.</h3>
+    <div class="chart" id="v2-health-chart" role="img" aria-label="Encoder separation over the training updates of 31 runs, all well above the warning level."></div>
+    <figcaption class="fig__src">One line per training run. Separation: the median distance between pairs of different sensor curves after the encoder, divided by the size of one. Near 0 the encoder has gone blind. Source: HAI dataset, CC BY-SA 4.0.</figcaption>
+  </figure>
+
+  <h3 class="part__sub" id="retrain-curves">The model reads the curves</h3>
+  <div class="prose">
+    <p><b>The measure.</b> For each held-out recording we sort all windows by the model's attack score. Average precision is 1 when every attacked loop comes before every normal one. A random order scores about <span data-v="held_out.chance" data-d="2">0.02</span>, because 2 windows in 100 are attacked.</p>
+    <p><b>The check.</b> Does the model use the curve, or only the computed features written beside it? We kept each window's text and swapped in the curves of another window.</p>
+  </div>
+  <figure class="fig" aria-labelledby="v2-swap-fig-h">
+    <h3 class="fig__h" id="v2-swap-fig-h">With the text unchanged and the curves swapped, the score collapses in all seven recordings: from <span data-v="held_out.swap.real" data-d="3">0.635</span> to <span data-v="held_out.swap.swapped" data-d="3">0.122</span>.</h3>
+    <div class="chart" id="v2-swap-chart" role="img" aria-label="Average precision per held-out recording with the real curves and with swapped curves."></div>
+    <figcaption class="fig__src">Average precision per held-out recording. Each window was scored three more times, with the curves of three other windows. Source: HAI dataset, CC BY-SA 4.0.</figcaption>
+  </figure>
+  <div class="prose">
+    <p>A second check points the same way. Gradient boosting that sees only the computed features scores <span data-v="held_out.systems.5.ap" data-d="3">0.533</span>. Our model leads it by <span data-v="held_out.systems.5.lead" data-d="3">0.102</span>, the one clear difference in the retrain. The computed features still help: one run trained without them scores <span data-v="held_out.without_features" data-d="3">0.452</span>, the same run with them <span data-v="held_out.with_features" data-d="3">0.609</span>.</p>
+  </div>
+
+  <h3 class="part__sub" id="retrain-heldout">On held-out recordings, no method clearly wins</h3>
+  <figure class="fig" aria-labelledby="v2-heldout-fig-h">
+    <h3 class="fig__h" id="v2-heldout-fig-h">On recordings held out of training our model scores <span data-v="held_out.systems.0.ap" data-d="3">0.635</span>. On the same windows gradient boosting scores <span data-v="held_out.systems.1.ap" data-d="3">0.566</span> and MiniRocket <span data-v="held_out.systems.2.ap" data-d="3">0.617</span>. Both leads are inside chance.</h3>
+    <div class="chart" id="v2-heldout-chart" role="img" aria-label="Average precision of each method on the held-out recordings."></div>
+    <figcaption class="fig__src">Average precision, weighted by each recording's attacks: <span data-v="held_out.attacks">110</span> attacks, <span data-v="held_out.rows">6,384</span> windows. Small dots: each of our three runs alone. Source: HAI dataset, CC BY-SA 4.0.</figcaption>
+  </figure>
+  <div class="dtab" role="region" aria-label="Our model against each method on the held-out recordings" tabindex="0">
+    <table class="dtab--num">
+      <thead><tr><th scope="col">Method</th><th scope="col">Average precision</th><th scope="col">Our model minus it</th><th scope="col">95% range</th><th scope="col">Reading</th></tr></thead>
+      <tbody>
+        <tr class="is-ours"><th scope="row">Our model, three runs averaged</th><td><span data-v="held_out.systems.0.ap" data-d="3">0.635</span></td><td></td><td></td><td></td></tr>
+        <tr><th scope="row">Gradient boosting, same windows</th><td><span data-v="held_out.systems.1.ap" data-d="3">0.566</span></td><td><span data-v="held_out.systems.1.lead" data-d="3" data-sign>+0.070</span></td><td><span data-v="held_out.systems.1.low" data-d="3" data-sign>−0.014</span> to <span data-v="held_out.systems.1.high" data-d="3" data-sign>+0.140</span></td><td>no clear difference</td></tr>
+        <tr><th scope="row">MiniRocket, same windows</th><td><span data-v="held_out.systems.2.ap" data-d="3">0.617</span></td><td><span data-v="held_out.systems.2.lead" data-d="3" data-sign>+0.019</span></td><td><span data-v="held_out.systems.2.low" data-d="3" data-sign>−0.060</span> to <span data-v="held_out.systems.2.high" data-d="3" data-sign>+0.091</span></td><td>no clear difference</td></tr>
+        <tr><th scope="row">Gradient boosting, all windows</th><td><span data-v="held_out.systems.3.ap" data-d="3">0.646</span></td><td><span data-v="held_out.systems.3.lead" data-d="3" data-sign>−0.010</span></td><td><span data-v="held_out.systems.3.low" data-d="3" data-sign>−0.083</span> to <span data-v="held_out.systems.3.high" data-d="3" data-sign>+0.069</span></td><td>no clear difference</td></tr>
+        <tr><th scope="row">MiniRocket, all windows</th><td><span data-v="held_out.systems.4.ap" data-d="3">0.692</span></td><td><span data-v="held_out.systems.4.lead" data-d="3" data-sign>−0.057</span></td><td><span data-v="held_out.systems.4.low" data-d="3" data-sign>−0.133</span> to <span data-v="held_out.systems.4.high" data-d="3" data-sign>+0.018</span></td><td>no clear difference</td></tr>
+        <tr><th scope="row">Gradient boosting, computed features only</th><td><span data-v="held_out.systems.5.ap" data-d="3">0.533</span></td><td><span data-v="held_out.systems.5.lead" data-d="3" data-sign>+0.102</span></td><td><span data-v="held_out.systems.5.low" data-d="3" data-sign>+0.034</span> to <span data-v="held_out.systems.5.high" data-d="3" data-sign>+0.178</span></td><td>our model leads</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="prose">
+    <p><b>How to read the range.</b> We redrew the windows of each recording 10,000 times and recomputed each difference. 95% of the results fall in the range. A range that includes zero means no clear difference. It covers the luck of the windows, not new recordings or a model trained again.</p>
+    <p><b>The rule we set failed.</b> Before the runs we wrote down what "a better detector" needs against each method trained on the same windows: <span data-v="held_out.systems.1.won">6</span> of <span data-v="held_out.recordings">7</span> recordings won, a range above zero, and a lead larger than the spread between our own runs, which is <span data-v="held_out.spread" data-d="3">0.127</span>. Our model met the first against gradient boosting and none against MiniRocket.</p>
+    <p>With all training windows, both classic methods score a little higher than our model. Those gaps are inside chance too. Our model was trained on the sample only.</p>
+  </div>
+
+  <h3 class="part__sub" id="retrain-test">At a strict false-alarm limit, gradient boosting finds more attacks</h3>
+  <div class="prose">
+    <p><b>The cutoff.</b> A window alarms when its score reaches a cutoff. Each method gets one, set on the check set: the lowest that lets at most <span data-v="test.validation_allowed">6</span> of <span data-v="test.validation_normal">618</span> normal windows alarm. At the same rate the test set allows <span data-v="test.limit">14</span> false alarms among its <span data-v="test.normal">1,454</span> normal windows. The cutoffs were frozen before the test windows were scored.</p>
+  </div>
+  <figure class="fig" aria-labelledby="v2-test-fig-h">
+    <h3 class="fig__h" id="v2-test-fig-h">Gradient boosting finds <span data-v="test.systems.1.found">47</span> of the <span data-v="test.attacks">56</span> attacks and our model <span data-v="test.systems.0.found">35</span>, both with <span data-v="test.systems.0.false_alarms">9</span> false alarms. MiniRocket finds more but breaks the limit.</h3>
+    <div class="chart" id="v2-test-chart" role="img" aria-label="Attacks found of 56 and false alarms for each method at its preset cutoff."></div>
+    <figcaption class="fig__src">Each method at the cutoff set for it beforehand. Dashed line: the limit of <span data-v="test.limit">14</span> false alarms. Source: HAI dataset, CC BY-SA 4.0.</figcaption>
+  </figure>
+  <div class="prose">
+    <ul>
+      <li><b>A second look.</b> These are the test windows of part 4, scored before in November. The result describes the gap. It is not fresh proof.</li>
+      <li><b>Attack by attack.</b> Both found <span data-v="test.paired.both">32</span> attacks. Our model alone found <span data-v="test.paired.ours_only">3</span>, gradient boosting alone <span data-v="test.paired.other_only">15</span>. A fair coin splits 18 tosses this unevenly less than once in a hundred tries. But the attacks come from only four recordings, so they are not independent.</li>
+      <li><b>Part is the cutoff.</b> Of the <span data-v="test.missed">21</span> attacks our model missed, <span data-v="test.missed_leaning">14</span> had an attacked loop where it leaned to "attack" but stayed under its cutoff. A looser cutoff, also set beforehand, finds <span data-v="test.looser.found">42</span> with <span data-v="test.looser.false_alarms">14</span> false alarms.</li>
+      <li><b>Part is the ranking.</b> With the best cutoff hindsight allows at <span data-v="test.limit">14</span> false alarms, our model finds <span data-v="test.hindsight.ours">42</span> attacks and gradient boosting <span data-v="test.hindsight.boosting">49</span>.</li>
+      <li><b>The two measures disagree, and we do not know why.</b> On held-out recordings our model is slightly ahead of gradient boosting. Here it is behind.</li>
+    </ul>
+  </div>
+
+  <h3 class="part__sub" id="retrain-runs">One run alone is a gamble</h3>
+  <figure class="fig" aria-labelledby="v2-runs-fig-h">
+    <h3 class="fig__h" id="v2-runs-fig-h">Three runs of one recipe found <span data-v="repeats.0.found.0">41</span>, <span data-v="repeats.0.found.1">27</span> and <span data-v="repeats.0.found.2">36</span> attacks. Gradient boosting found <span data-v="repeats.2.found.0">47</span> every time.</h3>
+    <div class="chart" id="v2-runs-chart" role="img" aria-label="Attacks found of 56 when each method is trained again."></div>
+    <figcaption class="fig__src">Attacks found, of <span data-v="test.attacks">56</span>, each run at its own cutoff. Counted after the results were read. Source: HAI dataset, CC BY-SA 4.0.</figcaption>
+  </figure>
+  <div class="prose">
+    <p>By the code, the three runs differ in one thing: the order of the training windows. They start from the same weights and see the same windows. Training makes thousands of small steps, one window at a time, so another order ends at other weights. We did not test this by experiment.</p>
+    <p>The three runs give the same plain answer on <span data-v="agree.same">1,487</span> of <span data-v="agree.rows">1,536</span> test windows. The strict cutoff magnifies the rest: only the most confident scores count. Averaging did not rescue it: the three together found <span data-v="repeats.1.found.0">35</span>.</p>
+  </div>
+
+  <h3 class="part__sub" id="retrain-conclusions">What we conclude now</h3>
+  <div class="prose">
+    <ol class="findings">
+      <li><b>Training works, and the curves count.</b> All <span data-v="training.runs">31</span> runs finished healthy. Swapping the curves takes the score from <span data-v="held_out.swap.real" data-d="3">0.635</span> to <span data-v="held_out.swap.swapped" data-d="3">0.122</span>.</li>
+      <li><b>Our model is not a better detector.</b> On held-out recordings no method clearly wins. At a strict false-alarm limit gradient boosting finds <span data-v="test.systems.1.found">47</span> attacks and our model <span data-v="test.systems.0.found">35</span>.</li>
+      <li><b>Gradient boosting owes its strength to its hand-made numbers.</b> Given only the raw curves, boosted trees fall from <span data-v="raw_curves.xgboost_numbers" data-d="3">0.574</span> to <span data-v="raw_curves.xgboost" data-d="3">0.277</span> on the held-out recordings. Our model and MiniRocket read raw curves.</li>
+      <li><b>What we would use today:</b> gradient boosting trained on all windows. It found <span data-v="test.systems.3.found">47</span> attacks with <span data-v="test.systems.3.false_alarms">8</span> false alarms.</li>
+      <li><b>What comes next:</b> fresh attacks from a new source, because every HAI attack recording is now used. Nothing here supports a larger model or longer training.</li>
+    </ol>
+  </div>
+  <div class="prose">
+    <ul class="limits">
+      <li><b>The test set was not fresh,</b> and attacks are few: <span data-v="held_out.attacks">110</span> on the held-out recordings, <span data-v="test.attacks">56</span> on the test set.</li>
+      <li><b>The cutoff rests on little data:</b> <span data-v="test.validation_allowed">6</span> allowed false alarms among <span data-v="test.validation_normal">618</span> normal check-set windows from two recordings.</li>
+      <li><b>One recipe, no tuning,</b> for our model and for the classic methods alike. Our model never saw all training windows.</li>
+      <li><b>No start second, no sentence.</b> What the first release offered beyond detection was not tested again.</li>
+    </ul>
+    <p>Every number of the retrain can be recounted on a laptop from the files in the repository, which also has three more figures: <a href="https://github.com/vid-t/night-shift#results">github.com/vid-t/night-shift</a>.</p>
+  </div>
+</section>
+
 <footer class="credits" aria-labelledby="credits-h">
   <h3 id="credits-h">Credits</h3>
   <p><b>Data:</b> HAI, the HIL-based Augmented ICS security dataset, <a href="https://github.com/icsdataset/hai">github.com/icsdataset/hai</a>, licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. HIL means hardware-in-the-loop: a real plant coupled to a simulation. ICS means industrial control system. The curves and windows on this page are derived from HAI and shared under the same licence.</p>
   <p><b>Model:</b> OpenTSLM-SP. It joins Llama 3.2, a language model with 1 billion parameters (small by today's standards), to a curve encoder. The encoder turns each curve into input the language model can read. We trained the encoder and small add-on weights inside the language model for this task; the language model's own weights stayed fixed. <b>Built with Llama</b>: Llama 3.2 is used under Meta's Llama 3.2 Community License. Built for the TimeNet hackathon.</p>
   <p><b>Comparison model:</b> Kimi K3.1 Pro, asked through an API on <span data-x="big_model.rows.total">811</span> test windows. Its answers are not on this page; only the counts are.</p>
+  <p><b>Comparison methods in the retrain:</b> gradient boosting (scikit-learn), XGBoost, and MiniRocket (aeon).</p>
   <p><b>Type:</b> Geist and Geist Mono, SIL Open Font License, self-hosted. No trackers, no cookies, no outside requests.</p>
 </footer>
 

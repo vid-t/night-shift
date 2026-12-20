@@ -1,5 +1,6 @@
 /* Night Shift: the write-up view. Plain JavaScript, no build step.
-   Data: data/demo.json (check set), data/results_extra.json (test set, huge model).
+   Data: data/demo.json (check set), data/results_extra.json (test set, huge model),
+   data/v2.json (the retrain, part 6).
    Binds the numbers in the static text and draws the charts (SVG). */
 (function () {
   "use strict";
@@ -7,6 +8,7 @@
   var NS = "http://www.w3.org/2000/svg";
   var D = null;          // demo.json
   var X = null;          // results_extra.json
+  var V = null;          // v2.json
   var redraws = {};      // charts that redraw on resize
   // The write-up is one of two views (js/views.js). Its charts are sized from element widths,
   // so they draw only while it is visible, and redraw when it becomes visible.
@@ -659,12 +661,222 @@
     });
     host.setAttribute("aria-label", "US dollars per 1,000 windows: " + C.map(function (c) { return c.name + " " + (c.usd_per_1000 != null ? c.usd_per_1000 : "not priced") + ", data " + c.data; }).join("; ") + ".");
   }
+
+  /* ================= part 6: the retrain (data/v2.json) =================
+     Same grammar as the charts above: ours = slate blue, comparisons = ink, the control = grey;
+     attacks found carmine, false alarms ink. Every row has a label and a printed value. */
+  function ap3(v) { return v.toFixed(3); }
+  // Rows with optional group headings: the y of each row's top, and the total height.
+  function v2Layout(rows, top, rowH, headH) {
+    var ys = [], y = top;
+    rows.forEach(function (r) { if (r.group) y += headH; ys.push(y); y += rowH; });
+    return { ys: ys, end: y };
+  }
+  function v2Heads(s, rows, ys, W) {
+    rows.forEach(function (r, i) {
+      if (!r.group) return;
+      svg("line", { x1: 0, x2: W, y1: ys[i] - 24, y2: ys[i] - 24, stroke: "var(--rule)", "stroke-width": 1 }, s);
+      txt(s, 0, ys[i] - 8, r.group, { fill: "var(--ink-3)", "font-size": 11.5, "font-weight": 600 });
+    });
+  }
+  // Vertical grid for one group of rows only, so the lines pause under a group heading.
+  function v2Grid(s, x, ticks, rows, ys, rowH, strong) {
+    var from = 0;
+    rows.forEach(function (r, i) {
+      var last = i === rows.length - 1;
+      if (!last && !rows[i + 1].group) return;
+      ticks.forEach(function (g) {
+        svg("line", { x1: x(g), x2: x(g), y1: ys[from], y2: ys[i] + rowH, stroke: g === strong ? "var(--rule)" : "var(--rule-soft)", "stroke-width": 1 }, s);
+      });
+      from = i + 1;
+    });
+  }
+
+  function v2HealthChart() {
+    var host = $("#v2-health-chart"), T = V.training;
+    var W = width(host), narrow = W < 560;
+    var padL = 36, padR = 6, top = 10, H = narrow ? 250 : 320, bottom = H - 30;
+    var maxStep = 0, low = { v: 2 };
+    T.separation.forEach(function (run) {
+      maxStep = Math.max(maxStep, run[run.length - 1][0]);
+      run.forEach(function (p) { if (p[1] < low.v) low = { v: p[1], step: p[0] }; });
+    });
+    host.innerHTML = "";
+    var s = svg("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H }, host);
+    var x = function (v) { return padL + v / maxStep * (W - padL - padR); };
+    var y = function (v) { return bottom - v * (bottom - top); };
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (g) {
+      svg("line", { x1: padL, x2: W - padR, y1: y(g), y2: y(g), stroke: g === 0 ? "var(--rule)" : "var(--rule-soft)", "stroke-width": 1 }, s);
+      txt(s, padL - 7, y(g) + 4, String(g), { "text-anchor": "end", fill: "var(--ink-3)", "font-size": 11 });
+    });
+    [0, 5000, 10000, 15000].forEach(function (g) {
+      txt(s, x(g), H - 8, g === 15000 ? "15,000 updates" : g.toLocaleString("en-US"), { "text-anchor": g === 0 ? "start" : g === 15000 ? "end" : "middle", fill: "var(--ink-3)", "font-size": 11 });
+    });
+    T.separation.forEach(function (run) {
+      svg("path", { d: "M" + run.map(function (p) { return x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1); }).join("L"), fill: "none", stroke: "var(--model)", "stroke-width": 1.25, "stroke-linejoin": "round", opacity: .5 }, s);
+    });
+    svg("line", { x1: padL, x2: W - padR, y1: y(T.warning), y2: y(T.warning), stroke: "var(--ink)", "stroke-width": 1.5, "stroke-dasharray": "5 3" }, s);
+    txt(s, W - padR, y(T.warning) + 16, "warning level " + T.warning.toFixed(2), { "text-anchor": "end", fill: "var(--ink)", "font-size": 11.5, "font-weight": 700 });
+    svg("circle", { cx: x(low.step), cy: y(low.v), r: 5, fill: "var(--model)", stroke: "var(--paper)", "stroke-width": 2 }, s);
+    txt(s, x(low.step) + 10, y(low.v) + 19, "lowest reading " + ap3(low.v), { fill: "var(--ink)", "font-size": 13, "font-weight": 700, stroke: "var(--paper)", "stroke-width": 4, "paint-order": "stroke", "stroke-linejoin": "round" });
+    // hover: the spread of the runs near the pointer
+    var hit = svg("rect", { x: padL, y: top, width: W - padL - padR, height: bottom - top, fill: "transparent" }, s);
+    hit.addEventListener("pointermove", function (ev) {
+      var r = s.getBoundingClientRect(), step = Math.round(((ev.clientX - r.left) / r.width * W - padL) / (W - padL - padR) * maxStep / 250) * 250;
+      var lo = 2, hi = -1, n = 0;
+      T.separation.forEach(function (run) {
+        run.forEach(function (p) { if (p[0] === step) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); n++; } });
+      });
+      if (!n) { hideTip(); return; }
+      showTip("<b>After " + step.toLocaleString("en-US") + " updates</b><br>" + n + " runs: " + lo.toFixed(2) + " to " + hi.toFixed(2), ev.clientX, ev.clientY);
+    });
+    hit.addEventListener("pointerleave", hideTip);
+    host.setAttribute("aria-label", "Encoder separation during " + T.runs + " training runs, read " + T.checks.toLocaleString("en-US") + " times. Lowest reading " + ap3(low.v) + ", warning level " + T.warning.toFixed(2) + ". All runs rise to between 0.75 and 0.9.");
+  }
+
+  function v2SwapChart() {
+    var host = $("#v2-swap-chart"), S = V.held_out.swap;
+    var rows = S.recordings.map(function (r) { return { name: r.name, note: r.attacks + " attacks", real: r.real, swapped: r.swapped }; })
+      .concat([{ name: "All seven, weighted by attacks", real: S.real, swapped: S.swapped, total: true }]);
+    var W = width(host), narrow = W < 640;
+    var labW = narrow ? 0 : 250, rowH = narrow ? 56 : 42, top = narrow ? 44 : 30;
+    var H = top + rows.length * rowH + 30;
+    host.innerHTML = "";
+    var s = svg("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H }, host);
+    var plotW = W - labW - 16;
+    var x = function (v) { return labW + v * plotW; };
+    svg("circle", { cx: labW + 7, cy: 10, r: 5.5, fill: "var(--paper)", stroke: "var(--night-range)", "stroke-width": 2.2 }, s);
+    txt(s, labW + 19, 14, "curves swapped, text unchanged", { fill: "var(--ink-2)", "font-size": 12 });
+    var lx = narrow ? labW : labW + 230, ly = narrow ? 30 : 10;
+    svg("circle", { cx: lx + 7, cy: ly, r: 6, fill: "var(--model)" }, s);
+    txt(s, lx + 19, ly + 4, "the real curves", { fill: "var(--ink-2)", "font-size": 12 });
+    grid(s, x, [0, 0.25, 0.5, 0.75, 1], top - 6, H - 24, H, 1, "1 = perfect");
+    rows.forEach(function (r, i) {
+      var y0 = top + i * rowH, cy = y0 + (narrow ? 38 : rowH / 2);
+      if (r.total) svg("line", { x1: 0, x2: W, y1: y0 + 1, y2: y0 + 1, stroke: "var(--rule)", "stroke-width": 1 }, s);
+      if (narrow) label(s, 0, y0 + 16, r.name + (r.note ? ", " + r.note : ""), null, r.total);
+      else label(s, 0, r.note ? cy - 2 : cy + 4, r.name, r.note, r.total);
+      svg("line", { x1: x(r.swapped) + 8, x2: x(r.real) - 8, y1: cy, y2: cy, stroke: "var(--model)", "stroke-width": 2, opacity: .35 }, s);
+      svg("circle", { cx: x(r.swapped), cy: cy, r: 5.5, fill: "var(--paper)", stroke: "var(--night-range)", "stroke-width": 2.2 }, s);
+      svg("circle", { cx: x(r.real), cy: cy, r: r.total ? 8 : 6.5, fill: "var(--model)", stroke: "var(--paper)", "stroke-width": 2 }, s);
+      if (r.total) {
+        txt(s, x(r.swapped) - 12, cy + 5, ap3(r.swapped), { "text-anchor": "end", fill: "var(--ink)", "font-size": 14, "font-weight": 800 });
+        txt(s, x(r.real) + 14, cy + 5, ap3(r.real), { fill: "var(--ink)", "font-size": 15, "font-weight": 800 });
+      }
+      rowHit(s, y0, rowH, W, "<b>" + esc(r.name) + "</b><br>real curves " + ap3(r.real) + "<br>swapped curves " + ap3(r.swapped));
+    });
+    host.setAttribute("aria-label", "Average precision with real and with swapped curves: " + rows.map(function (r) { return r.name + " " + ap3(r.real) + " and " + ap3(r.swapped); }).join("; ") + ".");
+  }
+
+  function v2HeldOutChart() {
+    var host = $("#v2-heldout-chart"), rows = V.held_out.systems;
+    var W = width(host), narrow = W < 640;
+    var labW = narrow ? 0 : 320, rowH = narrow ? 56 : 44, headH = 30;
+    var L = v2Layout(rows, 10, rowH, headH), H = L.end + 30;
+    host.innerHTML = "";
+    var s = svg("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H }, host);
+    var plotW = W - labW - 16;
+    var x = function (v) { return labW + v * plotW; };
+    v2Grid(s, x, [0, 0.25, 0.5, 0.75, 1], rows, L.ys, rowH, 0);
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (g) {
+      txt(s, x(g), H - 8, g === 1 ? "1 = perfect" : String(g), { "text-anchor": tickAnchor(x(g), g === 1), fill: g === 1 ? "var(--ink)" : "var(--ink-3)", "font-size": 11, "font-weight": g === 1 ? 700 : 400 });
+    });
+    v2Heads(s, rows, L.ys, W);
+    rows.forEach(function (r, i) {
+      var y0 = L.ys[i], cy = y0 + (narrow ? 38 : rowH / 2), ours = r.kind === "ours", col = KIND_COLOR[r.kind];
+      label(s, 0, narrow ? y0 + 16 : cy + 4, r.name, null, ours);
+      if (r.single) r.single.forEach(function (d) { svg("circle", { cx: x(d), cy: cy, r: 4, fill: "var(--model)", stroke: "var(--paper)", "stroke-width": 1.5, opacity: .5 }, s); });
+      svg("circle", { cx: x(r.ap), cy: cy, r: ours ? 8 : 7, fill: ours ? col : "var(--paper)", stroke: ours ? "var(--paper)" : col, "stroke-width": ours ? 2 : 2.5 }, s);
+      txt(s, x(r.ap) + 14, cy + 5, ap3(r.ap), { fill: "var(--ink)", "font-size": ours ? 16 : 15, "font-weight": 800 });
+      var tipHtml = "<b>" + esc(r.name) + "</b>" + (r.group ? "<br>" + esc(r.group) : "") + "<br>average precision " + ap3(r.ap);
+      if (r.single) tipHtml += "<br>each run alone: " + r.single.map(ap3).join(", ");
+      if (r.lead != null) tipHtml += "<br>our model minus it: " + sgn(r.lead) + " (" + sgn(r.low) + " to " + sgn(r.high) + ")";
+      rowHit(s, y0, rowH, W, tipHtml);
+    });
+    host.setAttribute("aria-label", "Average precision on held-out recordings: " + rows.map(function (r) { return r.name + (r.group ? " (" + r.group + ")" : "") + " " + ap3(r.ap); }).join("; ") + ".");
+  }
+  function sgn(v) { return (v < 0 ? "\u2212" : "+") + Math.abs(v).toFixed(3); }
+
+  function v2TestChart() {
+    var host = $("#v2-test-chart"), T = V.test, rows = T.systems, A = T.attacks, FA = 30;
+    var W = width(host), narrow = W < 680;
+    var labW = narrow ? 0 : 320, gap = narrow ? 0 : 40, rowH = narrow ? 84 : 44, headH = 30, barH = 14;
+    var L = v2Layout(rows, narrow ? 4 : 30, rowH, headH), H = L.end + (narrow ? 40 : 28);
+    host.innerHTML = "";
+    var s = svg("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H }, host);
+    var avail = W - labW - gap - (narrow ? 44 : 60);
+    var aW = narrow ? avail : Math.round(avail * .5), nW = narrow ? avail : avail - aW;
+    var ax0 = labW, nx0 = narrow ? labW : labW + aW + gap + 30;
+    var xa = function (v) { return ax0 + (v / A) * aW; };
+    var xn = function (v) { return nx0 + (Math.min(v, FA) / FA) * nW; };
+    if (!narrow) {
+      txt(s, ax0, 14, "Attacks found, of " + A, { fill: "var(--ink-2)", "font-size": 12, "font-weight": 700 });
+      txt(s, nx0, 14, "False alarms, of " + T.normal.toLocaleString("en-US") + " normal windows", { fill: "var(--ink-2)", "font-size": 12, "font-weight": 700 });
+      v2Grid(s, xa, [0, 14, 28, 42, A], rows, L.ys, rowH, 0);
+      v2Grid(s, xn, [0, 10, 20, 30], rows, L.ys, rowH, 0);
+      [0, 14, 28, 42, A].forEach(function (g) { txt(s, xa(g), H - 8, g === A ? "all " + A : String(g), { "text-anchor": g === A ? "end" : tickAnchor(xa(g), false), fill: g === A ? "var(--ink)" : "var(--ink-3)", "font-size": 11, "font-weight": g === A ? 700 : 400 }); });
+      [0, 10, 20, 30].forEach(function (g) { txt(s, xn(g), H - 8, String(g), { "text-anchor": "middle", fill: "var(--ink-3)", "font-size": 11 }); });
+    }
+    v2Heads(s, rows, L.ys, W);
+    rows.forEach(function (r, i) {
+      var y0 = L.ys[i], ours = r.kind === "ours";
+      var by = narrow ? y0 + 24 : y0 + (rowH - barH) / 2, by2 = narrow ? by + barH + 14 : by;
+      txt(s, 0, narrow ? y0 + 14 : by + barH / 2 + 4, r.name, { fill: "var(--ink)", "font-size": narrow ? 12.5 : 13, "font-weight": ours ? 750 : 600 });
+      if (narrow) {
+        svg("rect", { x: ax0, y: by, width: avail, height: barH, fill: "var(--panel)" }, s);
+        svg("rect", { x: nx0, y: by2, width: avail, height: barH, fill: "var(--panel)" }, s);
+      }
+      svg("rect", { x: ax0, y: by, width: Math.max(2, xa(r.found) - ax0), height: barH, rx: 2, fill: "var(--attack)" }, s);
+      txt(s, xa(r.found) + 6, by + barH / 2 + 4.5, String(r.found), { fill: "var(--ink)", "font-size": 13, "font-weight": 700 });
+      svg("rect", { x: nx0, y: by2, width: Math.max(2, xn(r.false_alarms) - nx0), height: barH, rx: 2, fill: "var(--ink)" }, s);
+      txt(s, xn(r.false_alarms) + 6, by2 + barH / 2 + 4.5, String(r.false_alarms), { fill: "var(--ink)", "font-size": 13, "font-weight": 700 });
+      if (narrow) svg("line", { x1: xn(T.limit), x2: xn(T.limit), y1: by2 - 3, y2: by2 + barH + 3, stroke: "var(--paper)", "stroke-width": 2 }, s);
+      rowHit(s, y0, rowH, W, "<b>" + esc(r.name) + "</b>" + (r.group ? "<br>" + esc(r.group) : "") + "<br>" + r.found + " of " + A + " attacks found<br>" + r.false_alarms + " false alarms" + (r.within ? ", within the limit of " : ", over the limit of ") + T.limit);
+    });
+    if (!narrow) {
+      var lx = xn(T.limit);
+      svg("line", { x1: lx, x2: lx, y1: 22, y2: L.end, stroke: "var(--ink)", "stroke-width": 1.5, "stroke-dasharray": "5 3" }, s);
+      txt(s, lx + 5, 34, "limit " + T.limit, { fill: "var(--ink)", "font-size": 11.5, "font-weight": 700, stroke: "var(--paper)", "stroke-width": 4, "paint-order": "stroke", "stroke-linejoin": "round" });
+    } else {
+      txt(s, 0, H - 20, "Top bar: attacks found, of " + A + ".", { fill: "var(--ink-3)", "font-size": 11 });
+      txt(s, 0, H - 6, "Bottom bar: false alarms, on a scale to " + FA + ". Gap: the limit of " + T.limit + ".", { fill: "var(--ink-3)", "font-size": 11 });
+    }
+    host.setAttribute("aria-label", "Attacks found of " + A + " and false alarms, limit " + T.limit + ": " + rows.map(function (r) { return r.name + (r.group ? " (" + r.group + ")" : "") + " " + r.found + " and " + r.false_alarms; }).join("; ") + ".");
+  }
+
+  function v2RunsChart() {
+    var host = $("#v2-runs-chart"), rows = V.repeats, A = V.test.attacks;
+    var W = width(host), narrow = W < 640;
+    var labW = narrow ? 0 : 320, rowH = narrow ? 60 : 48, top = 8;
+    var H = top + rows.length * rowH + 30;
+    host.innerHTML = "";
+    var s = svg("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H }, host);
+    var plotW = W - labW - (narrow ? 96 : 130);
+    var x = function (v) { return labW + (v / A) * plotW; };
+    grid(s, x, [0, 14, 28, 42, A], top - 4, H - 24, H, A, "all " + A);
+    rows.forEach(function (r, i) {
+      var y0 = top + i * rowH, cy = y0 + (narrow ? 42 : rowH / 2), ours = r.kind === "ours";
+      var lo = Math.min.apply(null, r.found), hi = Math.max.apply(null, r.found), one = r.found.length === 1;
+      if (narrow) label(s, 0, y0 + 16, r.name, null, one && ours);
+      else label(s, 0, cy - 2, r.name, r.note, one && ours);
+      if (hi > lo) svg("rect", { x: x(lo), y: cy - 2, width: x(hi) - x(lo), height: 4, rx: 2, fill: ours ? "var(--model)" : "var(--ink)", opacity: .3 }, s);
+      r.found.forEach(function (d) {
+        svg("circle", { cx: x(d), cy: cy, r: one ? 8 : 5.5, fill: ours ? "var(--model)" : "var(--paper)", stroke: ours ? "var(--paper)" : "var(--ink)", "stroke-width": ours ? 2 : 2.5 }, s);
+      });
+      var text = one ? String(lo) : lo === hi ? lo + " each time" : r.found.join(", ");
+      txt(s, x(A) + 12, cy + 5, text, { fill: "var(--ink)", "font-size": 14, "font-weight": 800 });
+      rowHit(s, y0, rowH, W, "<b>" + esc(r.name) + "</b><br>" + esc(r.note) + "<br>attacks found: " + r.found.join(", ") + "<br>false alarms: " + r.false_alarms.join(", "));
+    });
+    host.setAttribute("aria-label", "Attacks found of " + A + " when trained again: " + rows.map(function (r) { return r.name + " " + r.found.join(", "); }).join("; ") + ".");
+  }
+
   /* ---------- numbers in the static text ----------
      data-k="path" reads demo.json, data-x="path" reads results_extra.json (a path starting with "hero."
      reads the example window of demo.json). Options on the same element, all paths in the same file:
        data-minus="path"  shows the value minus this one (the differences in part 5)
        data-of="path"     shows the value as a whole percentage of this one
        data-round         rounds to a whole number
+     data-v="path" reads v2.json. Its options: data-d="3" prints that many decimals, data-sign a leading + or −.
      The static text keeps the same value as a fallback when a file is missing. */
   function bindNumbers() {
     function bind(n, src, path) {
@@ -679,6 +891,12 @@
     }
     document.querySelectorAll("[data-k]").forEach(function (n) { bind(n, D, n.dataset.k); });
     if (X) document.querySelectorAll("[data-x]").forEach(function (n) { bind(n, X, n.dataset.x); });
+    if (V) document.querySelectorAll("[data-v]").forEach(function (n) {
+      var v = get(V, n.dataset.v);
+      if (typeof v !== "number") return;
+      var t = n.dataset.d != null ? Math.abs(v).toFixed(+n.dataset.d) : fmt(Math.abs(v));
+      n.textContent = (v < 0 ? "\u2212" : n.dataset.sign != null ? "+" : "") + t;
+    });
   }
 
   /* ---------- tables: at narrow widths each row stacks as label and value pairs (css/style.css).
@@ -758,9 +976,11 @@
     navStrip();
     var main = fetch("data/demo.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
     var extra = fetch("data/results_extra.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; });
-    Promise.all([main, extra]).then(function (res) {
+    var retrain = fetch("data/v2.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+    Promise.all([main, extra, retrain]).then(function (res) {
       D = res[0];
       X = res[1] || {};
+      V = res[2] && res[2].training ? res[2] : null;
       bindNumbers();
       labelTables();
       renderWindowFigures();
@@ -775,6 +995,12 @@
         redraws.big = bigChart; redraws.cost = costChart;
       } else {
         fail("The test-set results could not be loaded (data/results_extra.json). The numbers in the text still hold.");
+      }
+      if (V) {
+        redraws.v2health = v2HealthChart; redraws.v2swap = v2SwapChart; redraws.v2heldout = v2HeldOutChart;
+        redraws.v2test = v2TestChart; redraws.v2runs = v2RunsChart;
+      } else {
+        fail("The retrain's results could not be loaded (data/v2.json). The numbers in the text still hold.");
       }
       navSpy();
       drawAll();
