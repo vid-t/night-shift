@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 354" width="860" height="354" role="img" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>Average precision on each of the seven held-out recordings</title>
+<rect width="860" height="354" fill="#ffffff"/>
+<circle cx="203" cy="12" r="6" fill="#1d4f91" stroke="#ffffff" stroke-width="2"/>
+<text x="215" y="16.5" font-size="12" font-weight="400" fill="#435163">Night Shift, three runs averaged</text>
+<rect x="412" y="10" width="22" height="4" rx="2" fill="#1d4f91" opacity="0.35"/>
+<text x="440" y="16.5" font-size="12" font-weight="400" fill="#435163">its three runs alone</text>
+<rect x="563" y="7" width="10" height="10" rx="1.5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
+<text x="580" y="16.5" font-size="12" font-weight="400" fill="#435163">Gradient boosting</text>
+<path d="M702 5.5L708.5 12L702 18.5L695.5 12z" fill="#1baf7a" stroke="#ffffff" stroke-width="2"/>
+<text x="715" y="16.5" font-size="12" font-weight="400" fill="#435163">MiniRocket</text>
+<line x1="196" y1="32" x2="196" y2="320" stroke="#c7d0da" stroke-width="1" stroke-linecap="round"/>
+<text x="196" y="336" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="middle">0</text>
+<line x1="356" y1="32" x2="356" y2="320" stroke="#e6ebf0" stroke-width="1" stroke-linecap="round"/>
+<text x="356" y="336" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="middle">0.25</text>
+<line x1="516" y1="32" x2="516" y2="320" stroke="#e6ebf0" stroke-width="1" stroke-linecap="round"/>
+<text x="516" y="336" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="middle">0.5</text>
+<line x1="676" y1="32" x2="676" y2="320" stroke="#e6ebf0" stroke-width="1" stroke-linecap="round"/>
+<text x="676" y="336" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="middle">0.75</text>
+<line x1="836" y1="32" x2="836" y2="320" stroke="#e6ebf0" stroke-width="1" stroke-linecap="round"/>
+<text x="836" y="336" font-size="11.5" font-weight="400" fill="#5d6b7b" text-anchor="middle">1</text>
+<text x="0" y="58" font-size="13" font-weight="600" fill="#111b27">HAI 20.07, test1</text>
+<text x="0" y="73" font-size="11.5" font-weight="400" fill="#5d6b7b">28 attacks</text>
+<rect x="559.95" y="58" width="18.05" height="4" rx="2" fill="#1d4f91" opacity="0.35"/>
+<rect x="508.51" y="55" width="10" height="10" rx="1.5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
+<path d="M593.68 53.5L600.18 60L593.68 66.5L587.18 60z" fill="#1baf7a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="619.71" cy="60" r="6.5" fill="#1d4f91" stroke="#ffffff" stroke-width="2"/>
+<text x="0" y="98" font-size="13" font-weight="600" fill="#111b27">HAI 21.03, test1</text>
+<text x="0" y="113" font-size="11.5" font-weight="400" fill="#5d6b7b">5 attacks</text>
+<rect x="587.47" y="98" width="74.31" height="4" rx="2" fill="#1d4f91" opacity="0.35"/>
+<rect x="783" y="95" width="10" height="10" rx="1.5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
+<path d="M814.67 93.5L821.17 100L814.67 106.5L808.17 100z" fill="#1baf7a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="605.14" cy="100" r="6.5" fill="#1d4f91" stroke="#ffffff" stroke-width="2"/>
+<text x="0" y="138" font-size="13" font-weight="600" fill="#111b27">HAI 21.03, test2</text>
+<text x="0" y="153" font-size="11.5" font-weight="400" fill="#5d6b7b">17 attacks</text>
+<rect x="705.52" y="138" width="81.78" height="4" rx="2" fill="#1d4f91" opacity="0.35"/>
+<rect x="751.3" y="135" width="10" height="10" rx="1.5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
+<path d="M710.23 133.5L716.73 140L710.23 146.5L703.73 140z" fill="#1baf7a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="776.43" cy="140" r="6.5" fill="#1d4f91" stroke="#ffffff" stroke-width="2"/>
+<text x="0" y="178" font-size="13" font-weight="600" fill="#111b27">HAI 21.03, test3</text>
+<text x="0" y="193" font-size="11.5" font-weight="400" fill="#5d6b7b">8 attacks</text>
+<rect x="692.88" y="178" width="105.44" height="4" rx="2" fill="#1d4f91" opacity="0.35"/>
+<rect x="737.42" y="175" width="10" height="10" rx="1.5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
+<path d="M700.55 173.5L707.05 180L700.55 186.5L694.05 180z" fill="#1baf7a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="786.38" cy="180" r="6.5" fill="#1d4f91" stroke="#ffffff" stroke-width="2"/>
+<text x="0" y="218" font-size="13" font-weight="600" fill="#111b27">HAI 22.04, test1</text>
+<text x="0" y="233" font-size="11.5" font-weight="400" fill="#5d6b7b">6 attacks</text>
+<rect x="473.2" y="218" width="47.07" height="4" rx="2" fill="#1d4f91" opacity="0.35"/>
+<rect x="469.01" y="215" width="10" height="10" rx="1.5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
+<path d="M461.9 213.5L468.4 220L461.9 226.5L455.4 220z" fill="#1baf7a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="541" cy="220" r="6.5" fill="#1d4f91" stroke="#ffffff" stroke-width="2"/>
+<text x="0" y="258" font-size="13" font-weight="600" fill="#111b27">HAI 22.04, test2</text>
+<text x="0" y="273" font-size="11.5" font-weight="400" fill="#5d6b7b">16 attacks</text>
+<rect x="432.86" y="258" width="202.47" height="4" rx="2" fill="#1d4f91" opacity="0.35"/>
+<rect x="581.96" y="255" width="10" height="10" rx="1.5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
+<path d="M579.62 253.5L586.12 260L579.62 266.5L573.12 260z" fill="#1baf7a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="609.72" cy="260" r="6.5" fill="#1d4f91" stroke="#ffffff" stroke-width="2"/>
+<text x="0" y="298" font-size="13" font-weight="600" fill="#111b27">HAI 23.05, test2</text>
+<text x="0" y="313" font-size="11.5" font-weight="400" fill="#5d6b7b">30 attacks</text>
+<rect x="401.79" y="298" width="77.16" height="4" rx="2" fill="#1d4f91" opacity="0.35"/>
+<rect x="396.36" y="295" width="10" height="10" rx="1.5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
+<path d="M485.61 293.5L492.11 300L485.61 306.5L479.11 300z" fill="#1baf7a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="447.39" cy="300" r="6.5" fill="#1d4f91" stroke="#ffffff" stroke-width="2"/>
+</svg>

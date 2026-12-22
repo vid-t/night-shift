@@ -1,0 +1,348 @@
+{
+ "about": "Classic methods trained on the rows of the Night Shift runs, after the campaign. Written by runs/v2/checks/same_rows.py; do not edit.",
+ "ran": "2026-12-20, after the historical test rows were scored; a third look at those recordings",
+ "rows": {
+  "all": {
+   "training_rows": 18636,
+   "attack_rows": 819
+  },
+  "fold0": {
+   "training_rows": 2972,
+   "attack_rows": 543,
+   "scored_rows": 2478,
+   "numbers_per_window": 45
+  },
+  "fold1": {
+   "training_rows": 3724,
+   "attack_rows": 740,
+   "scored_rows": 408,
+   "numbers_per_window": 45
+  },
+  "fold2": {
+   "training_rows": 3445,
+   "attack_rows": 668,
+   "scored_rows": 1242,
+   "numbers_per_window": 45
+  },
+  "fold3": {
+   "training_rows": 3625,
+   "attack_rows": 704,
+   "scored_rows": 600,
+   "numbers_per_window": 45
+  },
+  "fold4": {
+   "training_rows": 3664,
+   "attack_rows": 741,
+   "scored_rows": 948,
+   "numbers_per_window": 45
+  },
+  "fold5": {
+   "training_rows": 3493,
+   "attack_rows": 657,
+   "scored_rows": 1008,
+   "numbers_per_window": 45
+  },
+  "fold6": {
+   "training_rows": 3053,
+   "attack_rows": 567,
+   "scored_rows": 3000,
+   "numbers_per_window": 45
+  },
+  "validation": {
+   "training_rows": 3850,
+   "attack_rows": 770,
+   "scored_rows": 1092,
+   "numbers_per_window": 45
+  },
+  "test": {
+   "training_rows": 3850,
+   "attack_rows": 770,
+   "scored_rows": 1536,
+   "numbers_per_window": 45
+  }
+ },
+ "systems": {
+  "main": {
+   "name": "Night Shift, three runs averaged",
+   "held_out_ap": 0.635384,
+   "held_out_per_recording": [
+    0.662044,
+    0.639286,
+    0.90692,
+    0.922468,
+    0.539058,
+    0.646432,
+    0.392799
+   ],
+   "validation_ap": 0.680489,
+   "historical_ap": 0.74947,
+   "attacks_found": 35,
+   "loops_found": 43,
+   "false_alarms": 9,
+   "within_limit": true,
+   "loops_found_within_limit": 51
+  },
+  "hgb": {
+   "name": "Gradient boosting (scikit-learn), 39 hand-made numbers",
+   "held_out_ap": 0.56578,
+   "held_out_per_recording": [
+    0.49611,
+    0.925,
+    0.875469,
+    0.853781,
+    0.434389,
+    0.610871,
+    0.320873
+   ],
+   "validation_ap": 0.717946,
+   "historical_ap": 0.867218,
+   "attacks_found": 47,
+   "loops_found": 63,
+   "false_alarms": 9,
+   "within_limit": true,
+   "loops_found_within_limit": 65,
+   "night_shift_minus_it": 0.069605,
+   "interval": [
+    -0.013894,
+    0.140219
+   ],
+   "recordings_night_shift_won": 6,
+   "clear_difference": false,
+   "both": 32,
+   "night_shift_only": 3,
+   "other_only": 15,
+   "sign_test_p": 0.007538
+  },
+  "rocket": {
+   "name": "MiniRocket, raw curves",
+   "held_out_ap": 0.61688,
+   "held_out_per_recording": [
+    0.62138,
+    0.966667,
+    0.803482,
+    0.788367,
+    0.415474,
+    0.599404,
+    0.452515
+   ],
+   "validation_ap": 0.743845,
+   "historical_ap": 0.807277,
+   "attacks_found": 49,
+   "loops_found": 64,
+   "false_alarms": 25,
+   "within_limit": false,
+   "loops_found_within_limit": 55,
+   "night_shift_minus_it": 0.018504,
+   "interval": [
+    -0.059538,
+    0.090908
+   ],
+   "recordings_night_shift_won": 5,
+   "clear_difference": false,
+   "both": 31,
+   "night_shift_only": 4,
+   "other_only": 18,
+   "sign_test_p": 0.004344
+  },
+  "xgb": {
+   "name": "XGBoost, default settings, the same 39 numbers",
+   "held_out_ap": 0.574255,
+   "held_out_per_recording": [
+    0.581728,
+    0.942857,
+    0.839998,
+    0.838011,
+    0.359576,
+    0.524522,
+    0.354386
+   ],
+   "validation_ap": 0.665164,
+   "historical_ap": 0.85271,
+   "attacks_found": 47,
+   "loops_found": 61,
+   "false_alarms": 12,
+   "within_limit": true,
+   "loops_found_within_limit": 62,
+   "night_shift_minus_it": 0.061129,
+   "interval": [
+    -0.023685,
+    0.129431
+   ],
+   "recordings_night_shift_won": 6,
+   "clear_difference": false,
+   "both": 31,
+   "night_shift_only": 4,
+   "other_only": 16,
+   "sign_test_p": 0.011818
+  },
+  "xgb_slow": {
+   "name": "XGBoost, 300 trees at rate 0.1, the same 39 numbers",
+   "held_out_ap": 0.579586,
+   "held_out_per_recording": [
+    0.553674,
+    0.966667,
+    0.892552,
+    0.836085,
+    0.353735,
+    0.617081,
+    0.318683
+   ],
+   "validation_ap": 0.683919,
+   "historical_ap": 0.859146,
+   "attacks_found": 48,
+   "loops_found": 63,
+   "false_alarms": 14,
+   "within_limit": true,
+   "loops_found_within_limit": 63,
+   "night_shift_minus_it": 0.055798,
+   "interval": [
+    -0.025943,
+    0.124949
+   ],
+   "recordings_night_shift_won": 6,
+   "clear_difference": false,
+   "both": 32,
+   "night_shift_only": 3,
+   "other_only": 16,
+   "sign_test_p": 0.004425
+  },
+  "xgb_raw": {
+   "name": "XGBoost, default settings, raw curves only",
+   "held_out_ap": 0.276737,
+   "held_out_per_recording": [
+    0.350505,
+    0.516657,
+    0.414459,
+    0.561478,
+    0.067557,
+    0.191916,
+    0.101
+   ],
+   "validation_ap": 0.462789,
+   "historical_ap": 0.553544,
+   "attacks_found": 40,
+   "loops_found": 45,
+   "false_alarms": 48,
+   "within_limit": false,
+   "loops_found_within_limit": 32,
+   "night_shift_minus_it": 0.358647,
+   "interval": [
+    0.260421,
+    0.434637
+   ],
+   "recordings_night_shift_won": 7,
+   "clear_difference": true,
+   "both": 23,
+   "night_shift_only": 12,
+   "other_only": 17,
+   "sign_test_p": 0.458258
+  }
+ },
+ "repeats": {
+  "hgb": [
+   {
+    "attacks_found": 47,
+    "loops_found": 63,
+    "false_alarms": 9,
+    "ap": 0.867218
+   },
+   {
+    "attacks_found": 47,
+    "loops_found": 63,
+    "false_alarms": 9,
+    "ap": 0.867218
+   },
+   {
+    "attacks_found": 47,
+    "loops_found": 63,
+    "false_alarms": 9,
+    "ap": 0.867218
+   }
+  ],
+  "xgb": [
+   {
+    "attacks_found": 47,
+    "loops_found": 61,
+    "false_alarms": 12,
+    "ap": 0.85271
+   },
+   {
+    "attacks_found": 47,
+    "loops_found": 61,
+    "false_alarms": 12,
+    "ap": 0.85271
+   },
+   {
+    "attacks_found": 47,
+    "loops_found": 61,
+    "false_alarms": 12,
+    "ap": 0.85271
+   }
+  ],
+  "rocket": [
+   {
+    "attacks_found": 43,
+    "loops_found": 54,
+    "false_alarms": 17,
+    "ap": 0.717369
+   },
+   {
+    "attacks_found": 50,
+    "loops_found": 64,
+    "false_alarms": 26,
+    "ap": 0.754661
+   },
+   {
+    "attacks_found": 45,
+    "loops_found": 59,
+    "false_alarms": 14,
+    "ap": 0.755932
+   }
+  ],
+  "xgb_row_orders": [
+   {
+    "attacks_found": 47,
+    "loops_found": 61,
+    "false_alarms": 14,
+    "ap": 0.862559,
+    "rows_moved_by_more_than_0.1": 48,
+    "median_move": 0.000201,
+    "largest_move": 0.614774
+   },
+   {
+    "attacks_found": 47,
+    "loops_found": 61,
+    "false_alarms": 15,
+    "ap": 0.855965,
+    "rows_moved_by_more_than_0.1": 42,
+    "median_move": 0.000175,
+    "largest_move": 0.618292
+   },
+   {
+    "attacks_found": 48,
+    "loops_found": 64,
+    "false_alarms": 12,
+    "ap": 0.862132,
+    "rows_moved_by_more_than_0.1": 46,
+    "median_move": 0.000182,
+    "largest_move": 0.817312
+   }
+  ],
+  "largest_difference_to_the_campaign_scores": {
+   "hgb": 0.0,
+   "rocket": 0.0
+  },
+  "identical_across_seeds": {
+   "hgb": true,
+   "xgb": true,
+   "rocket": false
+  }
+ },
+ "versions": {
+  "xgboost": "3.4.1",
+  "scikit-learn": "1.9.1",
+  "aeon": "1.7.0",
+  "numba": "0.68.1",
+  "numpy": "2.5.5"
+ }
+}

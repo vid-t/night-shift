@@ -29,8 +29,10 @@ results/
 
 # runs/ holds answers, logs and saved models: they are in the release, not in git.
 # The final results, the scoring scripts and the report of the training night are kept in git.
+# So is the whole record of the retrain, runs/v2/: its scores are small enough for git.
 runs/*
 !runs/final/
+!runs/v2/
 !runs/final/*.jsonl
 runs/final/final_results.before_shuffled.json
 !runs/nebius/
