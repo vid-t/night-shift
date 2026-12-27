@@ -6,7 +6,7 @@ Night Shift is a small time-series language model that watches one control loop 
 
 Built with Llama. The language model is Llama 3.2 1B, under Meta's Llama 3.2 Community License.
 
-- The demo page is live at <https://nightshift-opentslm.vercel.app>: a control room that replays six recorded moments of the plant with the first release's answers, and the write-up of both studies behind a toggle. Its source is in [`demo/`](demo/README.md).
+- The demo page is live at <https://nightshift-opentslm.vercel.app>: a control room that replays six recorded moments of the plant with the first release's answers, and behind a toggle the write-up of both studies, set as a paper ([PDF](demo/night-shift-paper.pdf)). Its source is in [`demo/`](demo/README.md) and [`paper/`](paper/paper.typ).
 - Every number of the retrain can be recounted on a laptop: [`runs/v2/`](runs/v2/README.md). How it was run: the [training and evaluation guide](training/cloud/V2.md).
 - The first release, its twelve models and its results: [below](#the-first-release-v1-november-2026) and in [MODELS.md](MODELS.md).
 
@@ -28,7 +28,7 @@ The first release (v1) was built in three days. Reviews found weak spots in its 
 
 | | First release (v1, November) | Retrain (v2, December) |
 |---|---|---|
-| Data | the first examples table | the corrected table: attack seconds from each loop's own process flag, every flagged run listed, audited against the raw HAI files. It is the table [published for TimeNet](https://huggingface.co/datasets/night-shift-data/hai-loop-attacks) |
+| Data | the first examples table | the corrected table: attack seconds from the flags in the data, per process where HAI has them (20.07 and 21.03), every flagged run listed, audited against the raw HAI files. It is the table [published for TimeNet](https://huggingface.co/datasets/night-shift-data/hai-loop-attacks) |
 | Training rows | 3,880 | 3,850 of 18,636, of them 770 attacked. The IDs are published and never redrawn |
 | What the model answers | attack or normal, a start second, a sentence | `attack` or `normal`, nothing else |
 | What is scored | the answers: attack windows caught minus false alarms | a score per row: how far the model leans to `attack` over `normal`. It gives a ranking and, with a cutoff, an alarm |
@@ -400,7 +400,7 @@ tar -xzf answers.tar.gz            # at the repository root; it fills runs/
   - **Computed features** (the code calls them clauses). Each is one or two numbers that code computes from the same 300 seconds the model reads, fitted on quiet training rows only, and writes as a short sentence in the curve's text line. Code never sees the label when it computes them. `step`: the largest one-second step against the usual one, and its second. `law`: how many seconds the command moves against what the controller should do. Only the boiler pressure loop gets it, the one loop where we could model the controller well. `size` and `plant` were tried too; they did not help. The dated result records (`runs/final/FACTS.md`, `runs/final/DECLARED.md` and the tables under `runs/final/`) still say "hint" and "hint-heavy", and `runs/nebius/NIGHT-SUMMARY.md` says "clauses"; they all mean the same thing.
   - **Our two final designs.** Simpler design: hybrid view + law feature (`--view zsize --clauses law`). Feature-heavy design: loop-relative view + step and law features (`--view looprange --clauses step,law`).
 - **Run it.** Nothing to run; steps 5 and 6 use these flags.
-- **What comes out: one worked example.** This window is from the **check set** (validation), not the test set. It is the example window of the demo page's write-up, and the third scene of its control room: 300 seconds of the boiler level loop (P1-LC) in HAI 22.04, file `test3`. An attack on this loop starts at second 112. The model gets one instruction, then three series. Each series is a short text line with our computed features, followed by its curve as soft tokens. This is the feature-heavy design (the law feature only appears in the boiler pressure loop).
+- **What comes out: one worked example.** This window is from the **check set** (validation), not the test set. It is Figure 1 of the write-up, and the third scene of its control room: 300 seconds of the boiler level loop (P1-LC) in HAI 22.04, file `test3`. An attack on this loop starts at second 112. The model gets one instruction, then three series. Each series is a short text line with our computed features, followed by its curve as soft tokens. This is the feature-heavy design (the law feature only appears in the boiler pressure loop).
 
 ```text
 You are given 300 seconds of the boiler level control loop of a power plant testbed, one reading
@@ -570,6 +570,7 @@ The three final models of the retrain are not published.
 | `training/` | the first release: setup, training, answers, voting, scoring, baselines, the Kimi tool (steps 3 to 9) |
 | `tests/` | tests of the build, the training tools, the retrain and its record, the vote and the Kimi tool |
 | `demo/` | the demo page and the scripts that build its data (step 12) |
+| `paper/` | the paper: one source for the PDF and the demo page's write-up (`uv run paper/build.py`) |
 | `data/frozen/` | the committed attack table (`attacks.csv`) and name maps (`tag_map.csv`, `tag_map_v2.csv`) |
 | `runs/final/` | the first release: final facts, tables, counts, votes and the scripts that count them (step 11) |
 | `runs/nebius/` | the first release: the report of the training night and the script that recounts its numbers (step 6) |

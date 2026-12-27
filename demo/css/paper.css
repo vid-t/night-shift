@@ -1,0 +1,78 @@
+/* The write-up, set as a paper: the same text, figures and typeface as night-shift-paper.pdf.
+   paper/build.py writes the markup. New Computer Modern, latin subset, GUST Font License:
+   fonts/NEWCM-LICENSE.txt. Equations use the browser's own MathML. */
+@font-face { font-family: "New CM"; font-style: normal; font-weight: 400; font-display: swap; src: url("../fonts/newcm-regular.woff2") format("woff2"); }
+@font-face { font-family: "New CM"; font-style: normal; font-weight: 700; font-display: swap; src: url("../fonts/newcm-bold.woff2") format("woff2"); }
+@font-face { font-family: "New CM"; font-style: italic; font-weight: 400; font-display: swap; src: url("../fonts/newcm-italic.woff2") format("woff2"); }
+
+body[data-view="writeup"] { --paper: #eceff2; --panel: #dfe4e9; }
+
+.pp { --sheet: #fff; --pp-ink: #16181b; --pp-link: #1d4f91; --pp-gap: 40px;
+  max-width: 1080px; margin: var(--s6) auto 0; padding: 72px 76px 64px; background: var(--sheet); color: var(--pp-ink);
+  box-shadow: 0 0 0 1px rgba(17, 27, 39, .07), 0 2px 14px rgba(17, 27, 39, .07);
+  font-family: "New CM", "Latin Modern Roman", "Times New Roman", serif; font-size: 1.0625rem; line-height: 1.42; font-variant-numeric: normal; }
+.pp a { color: var(--pp-link); text-decoration: none; }
+.pp a:hover { text-decoration: underline; }
+.pp b, .pp strong { font-weight: 700; }
+
+/* title, author, abstract: across both columns */
+.pp__top { text-align: center; }
+.pp h1 { font-size: clamp(1.5rem, 1.1rem + 1.7vw, 2.125rem); line-height: 1.2; font-weight: 700; max-width: 25em; margin: 0 auto; }
+.pp__author { margin-top: 20px; font-size: 1.1875rem; }
+.pp__meta { margin-top: 6px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 22px; font-size: .9375rem; }
+.pp__abstract { max-width: 44em; margin: 30px auto 38px; text-align: justify; hyphens: auto; font-size: 1rem; }
+.pp__abstract h2 { font-size: 1.0625rem; text-align: center; margin: 0 0 8px; }
+
+/* one section: its heading, then two columns on a wide screen */
+.pp__sec > h2 { font-size: 1.375rem; line-height: 1.25; font-weight: 700; margin: 30px 0 12px; }
+.pp__cols > * { margin: 0; }
+.pp__cols > p { text-align: justify; hyphens: auto; text-wrap: wrap; }
+.pp__cols > p + p { text-indent: 1.4em; }
+.pp h3 { font-size: 1.125rem; line-height: 1.3; font-weight: 700; margin: 20px 0 7px; break-after: avoid; }
+.pp__cols > h3:first-child, .pp__cols > .pp__wide + h3 { margin-top: 0; }
+.pp__cols > ul, .pp__cols > ol { margin: 8px 0 10px; padding-left: 1.25em; }
+.pp li + li { margin-top: 4px; }
+@media (min-width: 980px) {
+  .pp__cols { columns: 2; column-gap: var(--pp-gap); }
+  .pp__cols > .pp__wide { column-span: all; }
+  .pp__cols > p { orphans: 2; widows: 2; }
+}
+
+/* figures and tables */
+.pp figure { margin: 20px 0; break-inside: avoid; }
+.pp__cols > figure:first-child { margin-top: 4px; }
+.pp figure img { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto; }
+.pp figcaption { font-size: .9375rem; line-height: 1.36; text-align: left; hyphens: auto; }
+.pp img + figcaption { margin-top: 10px; }
+.pp figcaption + .pp__table { margin-top: 8px; }
+.pp__table { overflow-x: auto; }
+.pp__table table { border-collapse: collapse; width: 100%; font-size: .9375rem; line-height: 1.3; border-top: 1.5px solid var(--pp-ink); border-bottom: 1.5px solid var(--pp-ink); }
+.pp__table th, .pp__table td { padding: 3px 0 3px 12px; text-align: right; font-weight: 400; vertical-align: bottom; }
+.pp__table th:first-child, .pp__table td:first-child { padding-left: 0; text-align: left; }
+.pp__table td { white-space: nowrap; }
+.pp__table thead tr:last-child th { border-bottom: 1px solid var(--pp-ink); padding-bottom: 5px; }
+.pp__table thead tr:first-child th { padding-top: 5px; }
+.pp__table tbody tr:first-child td { padding-top: 5px; }
+.pp__table tbody tr:last-child td { padding-bottom: 5px; }
+.pp__eq { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; margin: 12px 0 !important; break-inside: avoid; }
+.pp__eq math { overflow-x: auto; overflow-y: hidden; }
+.pp code, .pp pre { font-family: var(--f-mono); font-size: .84em; }
+.pp pre { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.pp sub, .pp sup { line-height: 0; }
+.pp a[href^="http"] { hyphens: none; overflow-wrap: anywhere; }
+.pp__prompt { margin-top: 10px !important; padding: 12px 14px; background: #f4f6f8; border-radius: 3px; font-size: .9375rem; line-height: 1.4; }
+.pp__prompt p + p { margin-top: 7px; }
+
+/* references */
+.pp__cols > [role="doc-bibliography"] { list-style: none; margin: 0; padding: 0; font-size: .9375rem; line-height: 1.36; }
+
+@media (max-width: 979px) { .pp { max-width: 760px; padding: 56px 48px; } .pp figure { margin: 26px 0; } }
+@media (max-width: 719px) {
+  .pp { margin-top: 0; padding: 32px 18px 40px; box-shadow: none; }
+  .pp__cols > p, .pp__abstract { text-align: left; }
+  .pp__abstract h2 { text-align: left; }
+}
+@media print {
+  .bar, .credits, .skip { display: none; }
+  .pp { box-shadow: none; margin: 0; padding: 0; max-width: none; }
+}

@@ -1,9 +1,8 @@
-# Only the page goes out: index.html, css/, js/, fonts/, data/.
+# Only the page goes out: index.html, css/, js/, fonts/, img/, data/, night-shift-paper.pdf.
 README.md
 build_data.py
 build_results.py
 build_scenes.py
-build_v2.py
 PRODUCT.md
 DESIGN.md
 __pycache__
