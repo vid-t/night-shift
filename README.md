@@ -28,7 +28,7 @@ The first release (v1) was built in three days. Reviews found weak spots in its 
 
 | | First release (v1, November) | Retrain (v2, December) |
 |---|---|---|
-| Data | the first examples table | the corrected table: attack seconds from each loop's own process flag, every flagged run listed, audited against the raw HAI files. It is the table [published for TimeNet](https://huggingface.co/datasets/night-shift-data/hai-loop-attacks) |
+| Data | the first examples table | the corrected table: attack seconds from the flags in the data, per process where HAI has them (20.07 and 21.03), every flagged run listed, audited against the raw HAI files. It is the table [published for TimeNet](https://huggingface.co/datasets/night-shift-data/hai-loop-attacks) |
 | Training rows | 3,880 | 3,850 of 18,636, of them 770 attacked. The IDs are published and never redrawn |
 | What the model answers | attack or normal, a start second, a sentence | `attack` or `normal`, nothing else |
 | What is scored | the answers: attack windows caught minus false alarms | a score per row: how far the model leans to `attack` over `normal`. It gives a ranking and, with a cutoff, an alarm |

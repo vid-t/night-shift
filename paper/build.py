@@ -41,7 +41,7 @@ IDS = {
 }
 # figures in the order of the paper: file, alt text
 FIGURES = [
-    ("example", "Target, measurement and command of the boiler-level loop over 300 seconds. The target is flat. After second 112, where the attack begins, the command jumps and falls and the measurement starts to swing."),
+    ("example", "Target, measurement and command of the boiler-level loop over 300 seconds. The target is flat. The attack runs from second 112 to second 255. During it the command jumps and falls and the measurement starts to swing."),
     ("model", "Diagram. Curves pass through an encoder and projector into Llama 3.2 1B with LoRA adapters, together with the text. The output is the margin s."),
     ("health", "Line chart of encoder separation over training updates for 31 runs. All lines rise from about 0.55 to between 0.7 and 0.9 and stay above the warning level of 0.30."),
     ("swap", "Average precision for each held-out recording with real and with swapped curves. With swapped curves every recording falls; weighted over all seven the score goes from 0.635 to 0.122."),

@@ -23,9 +23,10 @@ def save(f,n): f.savefig(OUT/f"{n}.svg",transparent=True,metadata={"Date":None})
 
 # 1 example window
 w=json.loads((REPO/"demo/data/demo.json").read_text())["windows"][0]; on=w["attack_start"]
+END=on+144-1 # data/frozen/attacks.csv: 22.04 A303 lasts 144 seconds
 f,ax=plt.subplots(3,1,figsize=(W,2.35),sharex=True,gridspec_kw=dict(height_ratios=[.6,1.3,1],hspace=.28,left=.13,right=.965,top=.93,bottom=.15))
 for a,s in zip(ax,w["series"]):
-    a.plot(range(300),s["values"],color=O,lw=1); a.axvspan(on,299,color=B,alpha=.09,lw=0); a.axvline(on,color=B,lw=.9,ls=(0,(3,2)))
+    a.plot(range(300),s["values"],color=O,lw=1); a.axvspan(on,END,color=B,alpha=.09,lw=0); a.axvline(on,color=B,lw=.9,ls=(0,(3,2)))
     a.set_xlim(0,299); a.text(3,1.0,s["role"],transform=a.get_xaxis_transform(),fontsize=7.5,color=INK,va="bottom")
 ax[0].set_ylim(470,481); ax[0].set_yticks([475])
 ax[0].text(on+3,1.0,f"attack begins, second {on}",transform=ax[0].get_xaxis_transform(),fontsize=7.5,va="bottom",color=INK)
