@@ -228,6 +228,19 @@ def test_single_runs_and_recordings_match_the_record(tables, results):
         assert [r[column] for r in tables[4]] == [f"{v:.3f}" for v in want], key
 
 
+def test_repeats_and_loops_match_the_record(tables, results):
+    X, repeats = results["historical"], results["same_rows"]["repeats"]
+    want = [repeats["hgb"][0], *repeats["rocket"]]
+    assert repeats["identical_across_seeds"]["hgb"]  # "Gradient boosting, seeds 1-3" is one row
+    assert [r[1:] for r in tables[2][3:]] == [[str(w["attacks_found"]), str(w["false_alarms"]), f'{w["ap"]:.3f}'] for w in want]
+    names = {"Boiler flow": "P1-FC", "Boiler level": "P1-LC", "Boiler pressure": "P1-PC", "Boiler temperature": "P1-TC",
+             "Turbine speed": "P2-SC", "Water level": "P3-LC"}
+    assert [r[0] for r in tables[5]] == list(names)
+    for row in tables[5]:
+        loop = X["loops"][names[row[0]]]
+        assert row[1:] == [str(loop[k]) for k in ("attacked", "main", "matched_hgb", "matched_rocket")], row[0]
+
+
 def test_first_release_table_matches_its_record(tables):
     test = json.loads((REPO / "demo" / "data" / "results_extra.json").read_text(encoding="utf-8"))["test"]
     systems = {s["key"]: s for s in test["systems"]}

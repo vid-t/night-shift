@@ -100,15 +100,14 @@ Industrial Control Testbed?". It is static: text, tables, equations (MathML) and
 and `img/`, and need no JavaScript. The page and the PDF come from one source, `../paper/paper.typ`:
 
     uv run paper/build.py            # from the repo root: figures, PDF, and the write-up in index.html
-    uv run paper/build.py --check    # writes nothing; stops if index.html would change
+    uv run paper/build.py --check    # writes nothing; stops if an output would change
 
 Do not edit the text between the two `paper:` markers in `index.html`; the next build overwrites it. The
 script needs only `uv`: it installs Typst and Matplotlib for itself. The figures are drawn from
 `runs/v2/results.json` and, for Figure 1, one window of `data/demo.json`.
 
-`tests/test_v2_results.py` stops a page that is older than its sources, and checks Tables 2 to 5 (the
-MiniRocket and gradient boosting rows of Table 3, and the single models and range alarm of Table 4, are not
-covered) and the abstract against the records.
+`tests/test_v2_results.py` stops a page that is older than its sources, and checks the abstract and Tables 2, 3,
+5 and 6 against the records, and the first three rows of Table 4.
 
 Two columns from 980 px, one below. On a phone Table 2 scrolls sideways in its own box.
 

@@ -5,7 +5,7 @@
 """Build the paper from paper.typ: the PDF, the page's figures and the write-up of the demo page.
 
     uv run paper/build.py            # rewrite every output
-    uv run paper/build.py --check    # stop with an error if the write-up in demo/index.html would change
+    uv run paper/build.py --check    # stop with an error if one of them would change
 
 One source, two forms, so the PDF and the page cannot say different things:
   demo/night-shift-paper.pdf   the paper
@@ -150,16 +150,17 @@ def main() -> None:
     text = write_up((HERE / "paper.typ").read_text(encoding="utf-8"), drawn)
     a, b = old.index(START) + len(START), old.index(END)
     new = f"{old[:a]}\n<!-- sources: {source_hash()} -->\n{text}\n{old[b:]}"
+    outputs = {page: new.encode(), DEMO / "night-shift-paper.pdf": typst.compile(str(HERE / "paper.typ"), root=str(HERE))}
+    outputs |= {DEMO / f"img/paper-{name}.svg": data.encode() for name, data in drawn.items()}
     if check:
-        if new != old:
-            sys.exit("demo/index.html is not what paper.typ gives: run uv run paper/build.py")
-        print("The write-up matches paper.typ.")
+        stale = [p.relative_to(DEMO.parent).as_posix() for p, data in outputs.items() if not p.is_file() or p.read_bytes() != data]
+        if stale:
+            sys.exit(f"not what paper.typ gives: {', '.join(stale)}. Run uv run paper/build.py")
+        print("The write-up, the figures and the PDF match paper.typ.")
         return
-    page.write_text(new, encoding="utf-8")
     (DEMO / "img").mkdir(exist_ok=True)
-    for name, data in drawn.items():
-        (DEMO / f"img/paper-{name}.svg").write_text(data)
-    typst.compile(str(HERE / "paper.typ"), output=str(DEMO / "night-shift-paper.pdf"), root=str(HERE))
+    for path, data in outputs.items():
+        path.write_bytes(data)
     print("Wrote the PDF, the figures and the write-up.")
 
 
