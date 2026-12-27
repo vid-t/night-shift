@@ -36,35 +36,35 @@
     #align(center, strong[Abstract])
     #v(0.1em)
     #align(left)[#par(justify: true, first-line-indent: 0em)[
-    Time-series language models read sensor curves and text in one prompt. We ask whether one detects attacks on an industrial plant better than classical methods. #ns fine-tunes OpenTSLM-SP, a curve encoder joined to Llama 3.2 1B, to decide whether one control loop of the HAI power-plant testbed is under attack during a 300-second window. We fix one training recipe and two decision rules in advance, hold out seven recordings in turn (110 attacks), and compare with gradient boosting and MiniRocket trained on the same examples. First, all 31 training runs remain stable once the encoder learning rate is lowered tenfold; an earlier attempt had lost its encoder without any sign in the training loss. Second, the model uses the curves: replacing them with those of other windows, with the text unchanged, lowers average precision from 0.635 to 0.122. Third, it is not a better detector. Its leads over gradient boosting (+0.070, 95% interval −0.014 to +0.140) and MiniRocket (+0.019, −0.060 to +0.091) are not clear, and at a preset 1% false-alarm cutoff on a previously used test set it finds 35 of 56 attacks where gradient boosting finds 47, with 9 false alarms each. Runs that differ only in the order of the training examples find 41, 27 and 36 attacks. We release the scores, labels and code.
+    Time-series language models read sensor curves and text in one prompt. We ask whether such a model detects attacks on an industrial plant better than classical methods. #ns fine-tunes OpenTSLM-SP, a curve encoder joined to Llama 3.2 1B, to decide whether one control loop of the HAI power-plant testbed is under attack during a 300-second window. We fix one training recipe and two decision rules in advance, hold out seven recordings in turn (110 attacks), and compare with gradient boosting and MiniRocket trained on the same examples. First, all 31 training runs remain stable once the encoder learning rate is lowered tenfold. In an earlier attempt the encoder stopped telling curves apart, and the training loss gave no sign of it. Second, the model uses the curves: replacing them with those of other windows, with the text unchanged, lowers average precision, a ranking score that is 1 at best, from 0.635 to 0.122. Third, it is not a better detector. Its leads over gradient boosting (+0.070, 95% interval −0.014 to +0.140) and MiniRocket (+0.019, −0.060 to +0.091) are not clear. At a preset 1% false-alarm cutoff on a previously used test set it finds 35 of 56 attacks where gradient boosting finds 47, with 9 false alarms each. Runs that differ only in the order of the training examples find 41, 27 and 36 attacks. We release the scores, labels and code.
     ]]
   ]
 ]
 
 = Introduction
 
-Industrial plants run on control loops. A controller compares a measurement with a target and sends a command to a valve, pump or turbine. An attacker who changes the target or the command can push the process away from safe operation, and one who also holds the measurement steady can hide the change from the operator. Detecting such attacks from the recorded signals is a rare-event problem: in the HAI dataset @shin2020hai @hai2023 used here, 198 staged attacks cover about 2% of roughly 620 hours of recording.
+Industrial plants run on control loops. A controller compares a measurement with a target and sends a command to a valve, pump or turbine. An attacker who changes the target or the command can push the process away from safe operation. One who also holds the measurement steady can hide the change from the operator. Detecting such attacks from the recorded signals is a rare-event problem: in the HAI dataset @shin2020hai @hai2023 used here, 198 staged attacks cover about 2% of roughly 620 hours of recording.
 
-Time-series language models (TSLMs) embed a numeric series as a native input next to text @langer2025opentslm. Whether this yields better detection than a classical model that trains in seconds is an open question, and the evidence from forecasting suggests caution @tan2024useful.
+Time-series language models (TSLMs) take a numeric series as an input of its own, next to text @langer2025opentslm. It is an open question whether this yields better detection than a classical model that trains in seconds. The evidence from forecasting suggests caution @tan2024useful.
 
-We study that question with #ns, a TSLM with 1.2 billion parameters fine-tuned on HAI. An exploratory release in November 2026 selected its design on 15 validation attacks and reported a validation lead over gradient boosting that disappeared on the test set (@sec-v1). The main study reported here was designed to avoid that outcome. It uses audited labels, one recipe fixed before the runs, leave-one-recording-out evaluation, matched training examples for every method, and decision rules written down in advance.
+We study that question with #ns, a TSLM with 1.2 billion parameters fine-tuned on HAI. An exploratory release in November 2026 selected its design on 15 validation attacks. It reported a validation lead over gradient boosting that disappeared on the test set (@sec-v1). We designed the main study to avoid that outcome. It uses audited labels, one recipe fixed before the runs, leave-one-recording-out evaluation, matched training examples for every method, and decision rules written down in advance.
 
 #set list(indent: 0.4em, body-indent: 0.5em, spacing: 0.6em)
 = Related work
 
-#run[Language models for time series.] Time-LLM reprograms a frozen language model for forecasting @jin2023timellm. Tan et al. find that removing the language model from several such systems often does not hurt forecasting accuracy @tan2024useful. OpenTSLM instead trains an encoder whose outputs enter the language model as soft tokens, and targets reasoning over medical signals @langer2025opentslm.
+#run[Language models for time series.] Time-LLM reprograms a frozen language model for forecasting @jin2023timellm. Tan et al. find that removing the language model from several such systems often does not hurt forecasting accuracy @tan2024useful. OpenTSLM instead trains an encoder whose outputs enter the language model as soft tokens, vectors that stand in place of words. It targets reasoning over medical signals @langer2025opentslm.
 
 #run[Attack detection in control systems.] HAI couples real hardware to a power-generation simulation and records staged attacks @shin2020hai @shin2021two. Much work in this area learns normal behaviour without attack labels, for example with graph neural networks over sensors @deng2021graph. We treat the task as supervised classification per loop, because the HAI documentation assigns each attack to control points.
 
-#run[Evaluation.] Common anomaly-detection benchmarks contain trivial or mislabelled cases @wu2022flawed, and the widespread point-adjustment protocol can make random scores look strong @kim2021rigorous. We score whole windows, without adjustment, and rank with average precision, which is suited to imbalanced classes @saito2015pr. Benchmark conclusions also depend on training variance @bouthillier2021variance, and the order of the data alone can change the outcome of fine-tuning @dodge2020finetuning.
+#run[Evaluation.] Common anomaly-detection benchmarks contain trivial or mislabelled cases @wu2022flawed. The widespread point-adjustment protocol, which credits a whole anomaly once one of its points is flagged, can make random scores look strong @kim2021rigorous. We score whole windows without adjustment. We rank with average precision, which is 1 when every attack ranks above every normal example and suits imbalanced classes @saito2015pr. Benchmark conclusions also depend on training variance @bouthillier2021variance, and the order of the data alone can change the outcome of fine-tuning @dodge2020finetuning.
 
 = Data and task
 
 == The HAI testbed
 
-HAI contains a boiler, a turbine and a water-treatment process, sampled once per second. We use the releases 20.07, 21.03, 22.04 and 23.05. In 196 of the 198 attacks someone changes a loop's target or its command; in 72 the attacker also tries to hold the measurement at its previous value. Half of the attacks last less than three minutes.
+HAI contains a boiler, a turbine and a water-treatment process, sampled once per second. We use the releases 20.07, 21.03, 22.04 and 23.05. In 196 of the 198 attacks the attacker changes a loop's target or its command. In 72 the attacker also tries to hold the measurement at its previous value. Half of the attacks last less than three minutes.
 
-We monitor six loops: boiler pressure, level, flow and temperature, turbine speed, and water level. Each has one or two targets, one measurement and one or two commands, except that HAI gives no usable target for turbine speed in 20.07 and 21.03, and no command for it in 20.07. @fig-example shows an attack on the boiler-level loop.
+We monitor six loops: boiler pressure, level, flow and temperature, turbine speed, and water level. Each has one or two targets, one measurement and one or two commands. Turbine speed is the exception: HAI gives no usable target for it in 20.07 and 21.03, and no command in 20.07. @fig-example shows an attack on the boiler-level loop.
 
 #figure(image("figures/example.svg", width: 100%), placement: auto, caption: [An attack on the boiler-level loop (HAI 22.04, `test3`). The target never moves. The attack covers the shaded seconds 112 to 255. Each lane has its own scale, in plant units.]) <fig-example>
 
@@ -72,11 +72,11 @@ We monitor six loops: boiler pressure, level, flow and temperature, turbine spee
 
 A _window_ is 300 seconds of the plant. An _example_ is one window seen through one loop, so a window yields six examples. An example is labelled _attack_ if an attack assigned to that loop is active in at least one second of the window, and _normal_ otherwise. Normal examples are of two kinds: _neighbours_, whose window contains an attack on another loop, and _quiet_ examples, whose window lies at least 600 seconds from any attack. Neighbours matter because the loops are physically coupled.
 
-Onset and duration come from the attack flags in the data, not from the printed attack table. Releases 20.07 and 21.03 have a flag for each process; 22.04 and 23.05 have one flag for the whole plant. The two sources agree exactly for only 49 of the 198 attacks, mostly because of one-second offsets, and we audited the corrected table against the raw files.
+Onset and duration come from the attack flags in the data, not from the printed attack table. Releases 20.07 and 21.03 have a flag for each process; 22.04 and 23.05 have one flag for the whole plant. The two sources agree exactly for only 49 of the 198 attacks, mostly because of one-second offsets. We audited the corrected table against the raw files.
 
 == Splits
 
-All splits follow recording files, so no attack is shared between them (@tab-data). The training pool holds 18,636 examples, 819 of them attacks. #ns trains on a fixed sample of 3,850: 770 attacks and four normal examples for each. The sample leaves out the 49 attack examples whose curves show no visible change; the pool and the evaluation sets keep such examples. For evaluation, every attack on one of the six loops contributes one window whose onset position was drawn at random, together with the quiet windows of the same recordings. The other 17 of the 198 attacks touch none of the six loops.
+All splits follow recording files, so no attack is shared between them (@tab-data). The training pool holds 18,636 examples, 819 of them attacks. #ns trains on a fixed sample of 3,850: 770 attacks and four normal examples for each. The sample leaves out the 49 attack examples whose curves show no visible change; the pool and the evaluation sets keep such examples. For evaluation, every attack on one of the six loops contributes one window, with the onset at a position drawn at random. The quiet windows of the same recordings are added. The other 17 of the 198 attacks touch none of the six loops.
 
 #figure(
   table(columns: (1fr, auto, auto, auto), align: (left, right, right, right),
@@ -93,44 +93,44 @@ All splits follow recording files, so no attack is shared between them (@tab-dat
 
 == Model
 
-#ns follows the soft-prompt variant of OpenTSLM @langer2025opentslm (@fig-model). A transformer encoder cuts each curve into patches of four seconds. A projector maps the encoder outputs to the embedding space of Llama 3.2 1B @grattafiori2024llama, where they stand between the text lines of the prompt. We train the encoder (2.1 million parameters), the projector (0.26 million) and rank-16 LoRA adapters @hu2021lora on all layers of the language model (11.3 million). The base weights stay frozen. Training starts from the published OpenTSLM checkpoint for sleep staging.
+#ns follows the soft-prompt variant of OpenTSLM @langer2025opentslm (@fig-model). A transformer encoder cuts each curve into patches of four seconds. A projector maps the encoder outputs to the embedding space of Llama 3.2 1B @grattafiori2024llama, where they stand between the text lines of the prompt. We train the encoder (2.1 million parameters), the projector (0.26 million) and rank-16 LoRA adapters @hu2021lora, small trainable matrices added to all layers of the language model (11.3 million). The language model's own weights stay frozen. Training starts from the published OpenTSLM checkpoint for sleep staging.
 
 #figure(image("figures/model.svg", width: 100%), placement: auto,
   caption: [Structure of #ns. Shaded blocks hold trained weights. The score is read from the logits of the two answer words.]) <fig-model>
 
 == Input and score
 
-Each curve is standardised by its own mean and standard deviation. Because this removes its size, the text line of each curve states its largest change relative to the 95th percentile of the same quantity in quiet training examples of that loop. For boiler pressure, where the controller can be modelled well, the text of the first command adds how many seconds it moves against the direction of a fitted proportional-integral law. We call these statements _computed features_. They never use the label. @app-prompt shows a prompt.
+Each curve is standardised by its own mean and standard deviation. This removes the size of the curve. The text line of each curve therefore states its largest change relative to the 95th percentile of the same quantity in quiet training examples of that loop. For boiler pressure, where the controller can be modelled well, the text of the first command also states for how many seconds the command moves against the direction of a fitted proportional-integral law. We call these statements _computed features_. They never use the label. @app-prompt shows a prompt.
 
-The model is trained to answer with one word. Its score for an example $x$ is the margin
+The model is trained to answer with one word. Its score for an example $x$ is the margin between the two answer words,
 $ s(x) = ell_"attack" (x) - ell_"normal" (x), $ <eq-margin>
-where $ell$ denotes the logit at the answer position. The reported system averages $s$ over three runs.
+where $ell$ is the logit, the model's raw score for a word, at the answer position. The reported system averages $s$ over three runs.
 
 == Training and encoder monitoring
 
-All runs use AdamW with batch size 1, four epochs, 3% linear warm-up and linear decay. The peak learning rate is $2 dot 10^(-5)$ for the encoder and $10^(-4)$ for the projector and adapters. No hyperparameter was searched in the main study.
+All runs use AdamW with batch size 1, four epochs, 3% linear warm-up and linear decay. The peak learning rate is $2 dot 10^(-5)$ for the encoder and $10^(-4)$ for the projector and adapters. We searched no hyperparameter in the main study.
 
-In a first attempt at $2 dot 10^(-4)$ the encoder of one model came to give nearly the same output for every curve. The training loss did not reveal it. We therefore monitor the _separation_
+In a first attempt, with an encoder rate of $2 dot 10^(-4)$, the encoder of one model came to give nearly the same output for every curve. The training loss did not show this. We therefore monitor the _separation_
 $ S = "median"_i thin (norm(z_i - z_(i-1)) ) / norm(z_i), $ <eq-sep>
-where $z_i$ is the projected representation of the $i$-th curve in a fixed panel of up to 256 training curves. $S$ is measured every 250 updates; values below 0.30 raise a warning.
+where $z_i$ is the projected representation of the $i$-th curve in a fixed panel of up to 256 training curves. We measure $S$ every 250 updates; values below 0.30 raise a warning.
 
 == Comparison methods
 
-#run[Gradient boosting] is the histogram-based implementation in scikit-learn @pedregosa2011, similar in design to LightGBM @ke2017lightgbm, with default settings, except that early stopping is off. It receives 39 hand-made numbers per example, such as the spread and largest one-second step of each curve and the correlation of measurement and command changes, plus the identity of the loop.
+#run[Gradient boosting] builds an ensemble of decision trees. We use the histogram-based implementation in scikit-learn @pedregosa2011, similar in design to LightGBM @ke2017lightgbm, with default settings except that early stopping is off. It receives the identity of the loop and 39 hand-made numbers per example, such as the spread and largest one-second step of each curve and the correlation of measurement and command changes.
 
-#run[MiniRocket] @dempster2020minirocket applies 10,000 fixed convolutional features to the curves, followed by a ridge classifier, in the aeon implementation @aeon2024. Each curve enters as its change from its first 30 seconds, divided by the usual size of that signal. The classifier also receives the identity of the loop.
+#run[MiniRocket] @dempster2020minirocket computes 10,000 fixed convolutional features from the curves and passes them to a ridge classifier, a linear model. We use the aeon implementation @aeon2024. Each curve enters minus the mean of its first 30 seconds, divided by the range of that signal in normal operation (1st to 99th percentile). The classifier also receives the identity of the loop.
 
-Each is trained twice: on the same examples as #ns (_matched_) and on the full training pool (_full_). Like #ns, each reports the average score of three runs with different seeds. A control, gradient boosting on the _computed features only_, sees what the text tells #ns but no curve.
+Each method is trained twice: on the same examples as #ns (_matched_) and on the full training pool (_full_). Like #ns, each uses the average score of three runs with different random seeds. As a control, gradient boosting on the _computed features only_ sees what the text tells #ns but no curve.
 
 = Evaluation protocol
 
 #run[Held-out recordings.] Each of the seven recordings is scored by models trained without it. We compute average precision (AP) per recording and weight it by the number of attacks $n_r$:
 $ "AP"_w = (sum_r n_r "AP"_r) / (sum_r n_r). $ <eq-ap>
-A random ranking scores about 0.02. Differences carry 95% percentile intervals from 10,000 bootstrap draws that resample whole windows within each recording. The intervals are conditional on these recordings and trained models, and are not adjusted for multiple comparisons.
+A random ranking scores about 0.02. Each difference carries a 95% percentile interval from a bootstrap: 10,000 draws that resample whole windows within each recording. The intervals take these recordings and trained models as given, and are not adjusted for multiple comparisons.
 
-#run[Decision rules.] Two rules were fixed before the runs. _The curves matter_ if swapping them lowers AP in at least six recordings and if the lower interval bounds of that drop and of the lead over the computed-features control are both positive. _#ns is a better detector_ if, against each matched method, it wins at least six recordings, has a positive lower bound, and leads by more than the spread between its own runs.
+#run[Decision rules.] Two rules were fixed before the runs. _The curves matter_ if swapping them lowers AP in at least six recordings, and if that drop and the lead over the computed-features control both have positive lower interval bounds. _#ns is a better detector_ if, against each matched method, it wins at least six recordings, its lead has a positive lower bound, and that lead exceeds the spread between its own runs.
 
-#run[Fixed false-alarm rate.] Each method receives one cutoff: the lowest that lets at most 6 of the 618 normal validation examples alarm (1%). The same rate permits 14 false alarms among the 1,454 normal test examples. Cutoffs were frozen before the test examples were scored. An attack counts as found when at least one of its attacked loops alarms. The test recordings had already been scored in the November release, so we treat this result as descriptive.
+#run[Fixed false-alarm rate.] Each method receives one cutoff: the lowest that lets at most 6 of the 618 normal validation examples alarm (1%). The same rate permits 14 false alarms among the 1,454 normal test examples. We froze the cutoffs before scoring the test examples. An attack counts as found when at least one of its attacked loops alarms. The test recordings had already been scored in the November release, so we treat this result as descriptive.
 
 = Results
 
@@ -142,15 +142,15 @@ All 31 runs finished without a restart: three final runs, and for each held-out 
 
 == The verdicts depend on the curves
 
-We rescored every held-out example three times with its own text and the curves of another window of the same loop. AP falls from 0.635 to 0.122, a drop of 0.514 (0.435 to 0.567), and it falls in all seven recordings (@fig-swap). #ns also leads the computed-features control by 0.102 (0.034 to 0.178). The first decision rule is met.
+We rescored every held-out example three times, each time with its own text but the curves of another window of the same loop. AP falls from 0.635 to 0.122, a drop of 0.514 before rounding (0.435 to 0.567), and it falls in all seven recordings (@fig-swap). #ns also leads the computed-features control by 0.102 (0.034 to 0.178). The first decision rule is met.
 
-One run trained without computed features reaches 0.452, against 0.609 for the same seed with them. A swap can pair a text with curves that could not occur together, so the size of the drop is not the share of the work done by the curves.
+One run trained without computed features reaches 0.452, against 0.609 for the same seed with them. A swap can pair a text with curves that could not occur together, so the size of the drop does not measure how much of the work the curves do.
 
 #figure(image("figures/swap.svg", width: 100%), placement: auto, caption: [Average precision of #ns with real and with swapped curves, text unchanged. The number of attacks is given in brackets.]) <fig-swap>
 
 == No clear winner on held-out recordings
 
-#ns is nominally ahead of both matched methods, but both intervals include zero (@tab-heldout). Its lead over gradient boosting (0.070) is smaller than the mean spread between its own runs on a recording (0.127). The second decision rule therefore fails: against gradient boosting #ns meets the condition on recordings won and misses the other two, and against MiniRocket it misses all three. Trained on the full pool, both classical methods score slightly higher than #ns, again without a clear difference. #ns was not trained on the full pool.
+#ns is nominally ahead of both matched methods, but both intervals include zero (@tab-heldout). Its lead over gradient boosting (0.070) is smaller than the mean spread between its own runs on a recording (0.127). The second decision rule therefore fails. Against gradient boosting #ns meets the condition on recordings won and misses the other two. Against MiniRocket it misses all three. Trained on the full pool, both classical methods score slightly higher than #ns, again without a clear difference. #ns was not trained on the full pool.
 
 #figure(
   table(columns: (auto, auto, auto, auto, auto, auto, auto, auto), align: (left, left, right, center, center, right, right, right),
@@ -173,9 +173,9 @@ One run trained without computed features reaches 0.452, against 0.609 for the s
 
 == Fewer attacks found at a strict cutoff
 
-On the test set #ns finds 35 of 56 attacks and matched gradient boosting 47, with 9 false alarms each (@tab-heldout, right). Both find 32 attacks; #ns alone finds 3 and gradient boosting alone 15 (exact sign test, $p = 0.008$). The attacks come from four recordings and are not independent, so this $p$-value overstates the certainty.
+On the test set #ns finds 35 of 56 attacks and matched gradient boosting 47, with 9 false alarms each (@tab-heldout, right). Both methods find 32 of them; #ns alone finds 3 and gradient boosting alone 15 (exact sign test, $p = 0.008$). The attacks come from four recordings and are not independent, so this $p$-value overstates the certainty.
 
-Part of the gap lies in the cutoff. Of the 21 attacks #ns misses, 14 have an attacked loop with a positive margin below the cutoff, and a preset 2% cutoff finds 42 attacks with 14 false alarms. Part lies in the ranking: with cutoffs chosen in hindsight, gradient boosting finds at least as many attacks at every number of false alarms up to 40 (@fig-trade). At 14 allowed false alarms the counts are 49 and 42.
+Part of the gap lies in the cutoff. Of the 21 attacks #ns misses, 14 have an attacked loop whose margin is positive but below the cutoff: the model leans towards attack without alarming. With a preset 2% cutoff #ns finds 42 attacks with 14 false alarms. Part lies in the ranking: with cutoffs chosen in hindsight, gradient boosting finds at least as many attacks at every number of false alarms up to 40 (@fig-trade). At 14 allowed false alarms gradient boosting finds 49 and #ns 42.
 
 The two evaluations disagree in direction. On held-out recordings #ns is nominally ahead of matched gradient boosting; on the test set it is behind. We have no tested explanation.
 
@@ -183,7 +183,7 @@ The two evaluations disagree in direction. On held-out recordings #ns is nominal
 
 == Runs of one recipe diverge
 
-Taken alone, the three final runs find 41, 27 and 36 attacks (@tab-runs). By the code, they differ only in the order of the training examples; no experiment isolates this factor. The runs agree on the plain answer for 1,487 of 1,536 test examples. The strict cutoff magnifies the remaining differences because only the most confident scores alarm. The averaged score finds fewer attacks than two of its three members. Gradient boosting finds 47 under all three seeds.
+Taken alone, the three final runs find 41, 27 and 36 attacks (@tab-runs). According to the code, they differ only in the order of the training examples. No experiment isolates this factor. The runs agree on the plain answer, attack or normal, for 1,487 of 1,536 test examples. The strict cutoff magnifies the remaining differences because only the most confident scores alarm. The averaged score finds fewer attacks than two of its three members. Gradient boosting finds 47 under all three seeds.
 
 #figure(
   table(columns: (1fr, auto, auto, auto), align: (left, right, right, right),
@@ -200,11 +200,11 @@ Taken alone, the three final runs find 41, 27 and 36 attacks (@tab-runs). By the
 
 == What gradient boosting needs
 
-In a check made after the results were known, we trained XGBoost @chen2016xgboost with default settings on the matched examples. With the 39 hand-made numbers it reaches 0.574 on held-out recordings and finds 47 test attacks with 12 false alarms. With the raw curves only, it falls to 0.277 and finds 40 attacks with 48 false alarms. The strength of boosted trees here comes from the hand-made features.
+After the results were known, we trained XGBoost @chen2016xgboost with default settings on the matched examples. With the 39 hand-made numbers it reaches 0.574 on held-out recordings and finds 47 test attacks with 12 false alarms. With the raw curves only, it falls to 0.277 and finds 40 attacks with 48 false alarms. The strength of boosted trees here comes from the hand-made features.
 
 = The exploratory release <sec-v1>
 
-The November release used an earlier label table, 3,880 training examples, and a model that also wrote a start second and one sentence. We compared 64 runs on a validation set of 144 attack examples from 15 attacks, and scored each system by attack examples caught minus false alarms.
+The November release used an earlier label table, 3,880 training examples, and a model that also wrote a start second and one sentence about the change. We compared 64 runs on a validation set of 144 attack examples from 15 attacks, and scored each system by attack examples caught minus false alarms.
 
 #figure(
   table(columns: (1fr, auto, auto, auto), align: (left, right, right, right),
@@ -219,7 +219,7 @@ The November release used an earlier label table, 3,880 training examples, and a
 
 A vote of seven models scored 90 on validation, against 82 for gradient boosting. On the test set the order reversed (@tab-v1). The difference between 54 and 51 is within resampling error, but the validation lead was gone. Repeats of one design also differed by up to 23 validation points.
 
-The three-model vote placed the attack onset within 30 seconds for 30 of 56 attacks, while a constant guess of second 108 does so for 26, and the correctness of the sentences was never measured. Kimi K3.1 Pro, a much larger general-purpose model prompted without fine-tuning through an API, caught 78 of 82 attack examples but raised 259 to 362 false alarms on 729 normal ones. It received one prompt wording and no extended reasoning, so this is not a contest of equals.
+The three-model vote placed the attack onset within 30 seconds for 30 of 56 attacks; a constant guess of second 108 does so for 26. We never measured whether the sentences were correct. Kimi K3.1 Pro, a much larger general-purpose model that we prompted through an API without fine-tuning, answered all 82 attack examples and half of the normal ones. It caught 78 attack examples but raised 259 to 362 false alarms on 729 normal ones. It received one prompt wording and no extended reasoning, so this is not a contest of equals.
 
 = Discussion and limitations
 
@@ -227,14 +227,14 @@ The three-model vote placed the attack onset within 30 seconds for 30 of 56 atta
 
 A TSLM could still offer what a classifier cannot, such as an explanation in words. The main study does not test this, and the exploratory release offers no evidence that its explanations are correct.
 
-The study has the following limitations.
+The study has these limitations.
 
 #v(0.3em)
 - _Reused test data._ The test recordings were scored in November, in the main study, and in the XGBoost check. All HAI attack recordings are now used, so confirmation needs new attacks.
 - _Few, clustered attacks._ There are 110 held-out and 56 test attacks, from seven and four recordings. The intervals do not cover new recordings or retraining.
 - _Thin calibration._ Each cutoff rests on 6 permitted alarms among 618 examples from two recordings. Releases 20.07 and 23.05 have no validation recording, yet supply 24 of the 56 test attacks.
-- _One recipe._ No method was tuned, so the comparison describes default settings and not the best each method can do. In particular, it does not bound what better features would give gradient boosting. #ns was not trained on the full pool.
-- _Unequal inputs._ The matched comparison equalises the examples, not the representations: trees receive engineered numbers, MiniRocket scaled curves, and #ns curves with text.
+- _One recipe._ No method was tuned, so the comparison describes default settings and not the best each method can do. In particular, it sets no limit on what better features would give gradient boosting. #ns was not trained on the full pool.
+- _Unequal inputs._ The matched comparison gives each method the same examples but not the same view of them: gradient boosting receives hand-made numbers, MiniRocket scaled curves, and #ns curves with text.
 - _Laboratory scale._ HAI is a testbed. The counts do not translate into alarms per hour in a real control room.
 #v(0.3em)
 
