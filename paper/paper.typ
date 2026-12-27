@@ -43,7 +43,7 @@
 
 = Introduction
 
-Industrial plants run on control loops. A controller compares a measurement with a target and sends a command to a valve, pump or turbine. An attacker who changes the target or the command can push the process away from safe operation, and one who also freezes the measurement can hide the change from the operator. Detecting such attacks from the recorded signals is a rare-event problem: in the HAI dataset @shin2020hai @hai2023 used here, 198 staged attacks cover about 2% of roughly 620 hours of recording.
+Industrial plants run on control loops. A controller compares a measurement with a target and sends a command to a valve, pump or turbine. An attacker who changes the target or the command can push the process away from safe operation, and one who also holds the measurement steady can hide the change from the operator. Detecting such attacks from the recorded signals is a rare-event problem: in the HAI dataset @shin2020hai @hai2023 used here, 198 staged attacks cover about 2% of roughly 620 hours of recording.
 
 Time-series language models (TSLMs) embed a numeric series as a native input next to text @langer2025opentslm. Whether this yields better detection than a classical model that trains in seconds is an open question, and the evidence from forecasting suggests caution @tan2024useful.
 
@@ -234,7 +234,7 @@ The study has the following limitations.
 - _Few, clustered attacks._ There are 110 held-out and 56 test attacks, from seven and four recordings. The intervals do not cover new recordings or retraining.
 - _Thin calibration._ Each cutoff rests on 6 permitted alarms among 618 examples from two recordings. Releases 20.07 and 23.05 have no validation recording, yet supply 24 of the 56 test attacks.
 - _One recipe._ No method was tuned, so the comparison describes default settings and not the best each method can do. In particular, it does not bound what better features would give gradient boosting. #ns was not trained on the full pool.
-- _Unequal inputs._ The matched comparison equalises the examples, not the representations: trees receive engineered numbers, MiniRocket raw curves, and #ns curves with text.
+- _Unequal inputs._ The matched comparison equalises the examples, not the representations: trees receive engineered numbers, MiniRocket scaled curves, and #ns curves with text.
 - _Laboratory scale._ HAI is a testbed. The counts do not translate into alarms per hour in a real control room.
 #v(0.3em)
 

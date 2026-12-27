@@ -154,7 +154,7 @@
 <section id="view-writeup" class="view view--writeup" aria-label="Write-up">
 <article class="pp">
 <!-- paper:start (written by paper/build.py; do not edit by hand) -->
-<!-- sources: c1cd51c77b7068dde42062acdf2cc436ad5e9894422d2e77b88502576888d8fb -->
+<!-- sources: c554e0cc4169c80089c7a9d3d0d71715cf23856423b2e0cb20808a4cd1bf1060 -->
 <header class="pp__top" id="top">
 <h1>Night Shift: Does a Time-Series Language Model Improve Attack Detection in an Industrial Control Testbed?</h1>
 <p class="pp__author">Vid Tominec</p>
@@ -164,7 +164,7 @@
 </header>
 <section class="pp__sec" id="introduction">
 <h2>1 Introduction</h2>
-<div class="pp__cols"><p>Industrial plants run on control loops. A controller compares a measurement with a target and sends a command to a valve, pump or turbine. An attacker who changes the target or the command can push the process away from safe operation, and one who also freezes the measurement can hide the change from the operator. Detecting such attacks from the recorded signals is a rare-event problem: in the HAI dataset <a id="pp-1" href="#pp-19" role="doc-biblioref">[1]</a>, <a href="#pp-20" role="doc-biblioref">[2]</a> used here, 198 staged attacks cover about 2% of roughly 620 hours of recording.</p>
+<div class="pp__cols"><p>Industrial plants run on control loops. A controller compares a measurement with a target and sends a command to a valve, pump or turbine. An attacker who changes the target or the command can push the process away from safe operation, and one who also holds the measurement steady can hide the change from the operator. Detecting such attacks from the recorded signals is a rare-event problem: in the HAI dataset <a id="pp-1" href="#pp-19" role="doc-biblioref">[1]</a>, <a href="#pp-20" role="doc-biblioref">[2]</a> used here, 198 staged attacks cover about 2% of roughly 620 hours of recording.</p>
 <p>Time-series language models (TSLMs) embed a numeric series as a native input next to text <a id="pp-2" href="#pp-21" role="doc-biblioref">[3]</a>. Whether this yields better detection than a classical model that trains in seconds is an open question, and the evidence from forecasting suggests caution <a id="pp-3" href="#pp-22" role="doc-biblioref">[4]</a>.</p>
 <p>We study that question with Night Shift, a TSLM with 1.2 billion parameters fine-tuned on HAI. An exploratory release in November 2026 selected its design on 15 validation attacks and reported a validation lead over gradient boosting that disappeared on the test set (<a href="#sec-v1">Section 7</a>). The main study reported here was designed to avoid that outcome. It uses audited labels, one recipe fixed before the runs, leave-one-recording-out evaluation, matched training examples for every method, and decision rules written down in advance.</p>
 </div>
@@ -286,7 +286,7 @@
 <li><em>Few, clustered attacks.</em> There are 110 held-out and 56 test attacks, from seven and four recordings. The intervals do not cover new recordings or retraining.</li>
 <li><em>Thin calibration.</em> Each cutoff rests on 6 permitted alarms among 618 examples from two recordings. Releases 20.07 and 23.05 have no validation recording, yet supply 24 of the 56 test attacks.</li>
 <li><em>One recipe.</em> No method was tuned, so the comparison describes default settings and not the best each method can do. In particular, it does not bound what better features would give gradient boosting. Night Shift was not trained on the full pool.</li>
-<li><em>Unequal inputs.</em> The matched comparison equalises the examples, not the representations: trees receive engineered numbers, MiniRocket raw curves, and Night Shift curves with text.</li>
+<li><em>Unequal inputs.</em> The matched comparison equalises the examples, not the representations: trees receive engineered numbers, MiniRocket scaled curves, and Night Shift curves with text.</li>
 <li><em>Laboratory scale.</em> HAI is a testbed. The counts do not translate into alarms per hour in a real control room.</li>
 </ul></div>
 </section>
