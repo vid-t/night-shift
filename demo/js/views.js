@@ -11,13 +11,14 @@
                                    is set and before any scrolling, so listeners can draw.
 
    Routing by hash: none or #demo opens the demo; #writeup opens the write-up at the top; any
-   other hash naming an element inside the write-up (#top, the parts #data #baseline #training
-   #results #conclusions, and #kimi #limits) opens the write-up there; a hash naming an element
-   inside the control room opens the demo. Back and forward work through hashchange.
+   other hash naming an element inside the write-up (#top, the sections #introduction #data #method
+   #results #first-release #limits #conclusions and so on) opens the write-up there; a hash naming an
+   element inside the control room opens the demo. Back and forward work through hashchange.
 
-   Old anchors from the earlier write-up keep working (ALIAS): #test opens #results, #big #kimi,
-   #reads #limits, #score and #night #training, #conclusion #conclusions; #try (the window
-   explorer, now replaced by the control room) opens the demo. The hash itself is left as it is.
+   Anchors of the earlier write-ups keep working (ALIAS): the November results (#test #score #night #big
+   #kimi) open #first-release, #reads opens #retrain-curves, #retrain #results, #conclusion and
+   #retrain-conclusions #conclusions; #try (the window explorer, now replaced by the control room) opens
+   the demo. The hash itself is left as it is.
    These and #writeup also scroll when their view is already open (the browser's own jump needs an
    element with that id).
 
@@ -44,7 +45,10 @@
   var wish = null;      // the latest request { view, target, force }, applied by commit()
   var sw = null;        // the running switch { id, to, vt, timers }
   var swId = 0;
-  var ALIAS = { test: "results", big: "kimi", reads: "limits", score: "training", night: "training", conclusion: "conclusions", try: "demo" };
+  var ALIAS = {
+    test: "first-release", score: "first-release", night: "first-release", big: "first-release", kimi: "first-release",
+    reads: "retrain-curves", retrain: "results", "retrain-conclusions": "conclusions", conclusion: "conclusions", try: "demo"
+  };
 
   function viewOfHash(hash) {
     var h = (hash || "").replace(/^#/, "");
@@ -240,8 +244,8 @@
   started = true;
   if (RM.addEventListener) RM.addEventListener("change", function () { if (RM.matches && sw) { var s = sw; stop(s); commit(); } });
 
-  /* A deep link into the write-up (#results, #limits): the charts draw after the data arrives and
-     push the section down. When the fonts and app.js's charts are in, scroll to the target again,
+  /* A deep link into the write-up (#results, #limits): the fonts and the figures arrive later and
+     move the section. When they are in, scroll to the target again,
      unless the reader has scrolled or pressed a key since (scrollY alone cannot tell: the
      browser's scroll anchoring moves it too). */
   var initial = viewOfHash(location.hash);
@@ -256,6 +260,5 @@
     };
     window.addEventListener("load", again, { once: true });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(again);
-    document.addEventListener("hai:writeup-drawn", again, { once: true });
   }
 })();

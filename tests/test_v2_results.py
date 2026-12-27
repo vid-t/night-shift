@@ -1,15 +1,16 @@
 """The record of the retrain, runs/v2/. Reads only committed files: no data build, no graphics card.
 
-The chain: files.tar.gz and campaign/ -> recount.py -> results.json -> tables.py, figures.py and
-demo/build_v2.py -> RESULTS.md, figures/, demo/data/v2.json -> the README and part 6 of the demo page.
+The chain: files.tar.gz and campaign/ -> recount.py -> results.json -> tables.py and figures.py ->
+RESULTS.md, figures/ -> the README; and results.json -> paper/ -> the write-up of the demo page and its PDF.
 Each link is checked here, so a number cannot drift in one place only.
 """
+import hashlib
+import html
 import importlib.util
 import json
 import re
 import sys
 import tarfile
-from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -50,7 +51,7 @@ def test_recount_reproduces_the_campaign_and_results_json(capsys):
     assert "48 files match the hashes frozen before the historical test" in out
 
 
-@pytest.mark.parametrize("script", ["runs/v2/tables.py", "runs/v2/figures.py", "demo/build_v2.py"])
+@pytest.mark.parametrize("script", ["runs/v2/tables.py", "runs/v2/figures.py"])
 def test_generated_files_are_up_to_date(script):
     assert load(REPO / script).main(["--check"]) == 0
 
@@ -161,55 +162,91 @@ def test_readme_figures_exist(readme):
         assert text.startswith("<svg ") and "<title>" in text
 
 
-# ---------------------------------------------------------------- part 6 of the demo page
+# ---------------------------------------------------------------- the paper: the write-up of the demo page
 
 
-class Bound(HTMLParser):
-    """Collects every element bound to v2.json: (path, attributes, static text)."""
-
-    def __init__(self):
-        super().__init__()
-        self.found, self.open = [], None
-
-    def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
-        if "data-v" in a:
-            assert self.open is None, "nested data-v"
-            self.open = [a, ""]
-
-    def handle_data(self, data):
-        if self.open:
-            self.open[1] += data
-
-    def handle_endtag(self, tag):
-        if self.open and tag == "span":
-            self.found.append(tuple(self.open))
-            self.open = None
+def plain(markup: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", markup))).strip()
 
 
-def test_page_fallbacks_equal_their_bound_values():
-    """The page prints the static text when v2.json cannot be loaded. It must say the same as the file."""
-    data = json.loads((REPO / "demo" / "data" / "v2.json").read_text(encoding="utf-8"))
-    parser = Bound()
-    parser.feed((REPO / "demo" / "index.html").read_text(encoding="utf-8"))
-    assert len(parser.found) >= 80
-    for attrs, text in parser.found:
-        value = data
-        for key in attrs["data-v"].split("."):
-            value = value[int(key)] if isinstance(value, list) else value[key]
-        assert isinstance(value, (int, float)) and not isinstance(value, bool), attrs["data-v"]
-        body = f"{abs(value):.{int(attrs['data-d'])}f}" if "data-d" in attrs else f"{abs(value):,}"
-        sign = MINUS if value < 0 else "+" if "data-sign" in attrs else ""
-        assert text == sign + body, (attrs["data-v"], text, sign + body)
+@pytest.fixture(scope="module")
+def page():
+    text = (REPO / "demo" / "index.html").read_text(encoding="utf-8")
+    return text[text.index("<!-- paper:start"):text.index("<!-- paper:end -->")]
 
 
-def test_page_data_matches_the_record(results):
-    data = json.loads((REPO / "demo" / "data" / "v2.json").read_text(encoding="utf-8"))
-    X = results["historical"]
-    assert [s["found"] for s in data["test"]["systems"]] == [X["systems"][k]["1pct"]["events_found"]
-                                                             for k in ("main", "matched_hgb", "matched_rocket", "full_hgb", "full_rocket", "hints")]
-    assert data["repeats"][0]["found"] == [X["single_runs"][k]["attacks_found"] for k in ("main-0", "main-1", "main-2")]
-    assert len(data["training"]["separation"]) == results["training"]["runs"]
-    assert sum(len(run) for run in data["training"]["separation"]) == results["training"]["health_checks"]
-    paired = data["test"]["paired"]
-    assert paired["ours_only"] + paired["other_only"] == 18 and paired["p"] < 0.01   # "18 tosses ... less than once in a hundred"
+@pytest.fixture(scope="module")
+def tables(page):
+    """[rows of table 1, rows of table 2, ...], each cell as plain text, headers left out."""
+    return [[[plain(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+             for row in re.findall(r"<tr>(.*?)</tr>", body, re.S)]
+            for body in re.findall(r"<tbody>(.*?)</tbody>", page, re.S)]
+
+
+def signed(value: float) -> str:
+    return f"{MINUS if value < 0 else '+'}{abs(value):.3f}"
+
+
+def test_the_page_was_built_from_the_current_paper(page):
+    """After a change to one of these files, run: uv run paper/build.py"""
+    sources = load(REPO / "paper" / "sources.py").SOURCES
+    digest = hashlib.sha256(b"".join((REPO / p).read_bytes() for p in sources)).hexdigest()
+    assert f"<!-- sources: {digest} -->" in page
+
+
+def test_every_figure_of_the_page_exists(page):
+    names = re.findall(r'<img src="([^"]+)"', page)
+    assert len(names) == 5 and all((REPO / "demo" / n).is_file() for n in names)
+    assert (REPO / "demo" / "night-shift-paper.pdf").read_bytes().startswith(b"%PDF")
+
+
+def test_main_table_matches_the_record(tables, results):
+    H, X = results["held_out"], results["historical"]
+    rows = tables[1]
+    keys = ["main", "matched_hgb", "matched_rocket", "full_hgb", "full_rocket", "hints"]
+    assert len(rows) == len(keys)
+    for row, key in zip(rows, keys):
+        test = X["systems"][key]["1pct"]
+        over = "" if test["status"] == "within" else "\u2020"
+        want = [f'{H["systems"][key]["ap"]:.3f}', "", "", str(test["events_found"]),
+                f'{test["false_alarms"]}{over}', f'{X["systems"][key]["ap"]:.3f}']
+        if key != "main":
+            c = H["comparisons"][f"main_vs_{key}"]
+            want[1:3] = [f'{signed(c["delta"])} ({signed(c["interval"][0])}, {signed(c["interval"][1])})', f'{c["wins"]} of 7']
+        assert row[2:] == want, key
+
+
+def test_single_runs_and_recordings_match_the_record(tables, results):
+    H, X = results["held_out"], results["historical"]
+    for row, key in zip(tables[2][:3], ("main-0", "main-1", "main-2")):
+        run = X["single_runs"][key]
+        assert row[1:] == [str(run["attacks_found"]), str(run["false_alarms"]), f'{run["ap"]:.3f}'], key
+    names = [r["recording"] for r in H["recordings"]]
+    assert [r[0] for r in tables[4]] == [n.replace("/hai-", " ").replace("/", " ") for n in names] + ["Weighted"]
+    for column, key in enumerate(("main", "matched_hgb", "matched_rocket", "full_hgb", "full_rocket"), start=2):
+        want = [*H["systems"][key]["per_recording"], H["systems"][key]["ap"]]
+        assert [r[column] for r in tables[4]] == [f"{v:.3f}" for v in want], key
+
+
+def test_first_release_table_matches_its_record(tables):
+    test = json.loads((REPO / "demo" / "data" / "results_extra.json").read_text(encoding="utf-8"))["test"]
+    systems = {s["key"]: s for s in test["systems"]}
+    for row, key in zip(tables[3], ("gb", "vote3", "vote7")):
+        assert row[1:] == [str(systems[key][k]) for k in ("caught", "false_alarms", "score")], key
+
+
+def test_the_abstract_matches_the_record(page, results):
+    H, X = results["held_out"], results["historical"]
+    ours, boost = (X["systems"][k]["1pct"] for k in ("main", "matched_hgb"))
+    hgb, rocket = (H["comparisons"][f"main_vs_{k}"] for k in ("matched_hgb", "matched_rocket"))
+    found = [X["single_runs"][k]["attacks_found"] for k in ("main-0", "main-1", "main-2")]
+    abstract = plain(page[page.index('class="pp__abstract"') + 22:page.index("</header>")])
+    for fact in (
+        f'all {results["training"]["runs"]} training runs',
+        f'from {H["systems"]["main"]["ap"]:.3f} to {H["swap"]["main"]["swapped_ap"]:.3f}',
+        f'({signed(hgb["delta"])}, 95% interval {signed(hgb["interval"][0])} to {signed(hgb["interval"][1])})',
+        f'({signed(rocket["delta"])}, {signed(rocket["interval"][0])} to {signed(rocket["interval"][1])})',
+        f'{ours["events_found"]} of {X["attacks"]} attacks where gradient boosting finds {boost["events_found"]}, with {ours["false_alarms"]} false alarms each',
+        f"find {found[0]}, {found[1]} and {found[2]} attacks",
+    ):
+        assert fact in abstract, fact

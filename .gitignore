@@ -55,3 +55,6 @@ demo/.*/
 # downloaded from the release, and the work folders of training runs
 answers.tar.gz
 work/
+
+# drawn by paper/build.py on the way to demo/img/
+paper/figures/*.svg
